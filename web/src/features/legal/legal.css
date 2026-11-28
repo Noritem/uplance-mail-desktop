@@ -1,0 +1,66 @@
+/* Legal pages: the auth layout with a wider card and long-form type. */
+
+.auth:has(> .legal-card) { padding-inline: 1rem; }
+.legal-card.auth-card { max-width: 46rem; min-width: 0; padding: 2.5rem 2.75rem; gap: 0; grid-template-columns: minmax(0, 1fr); }
+.legal-card > * { min-width: 0; }
+.legal-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; margin-bottom: 1.75rem; }
+.legal-nav a {
+  padding: 0.3rem 0.7rem; border-radius: 999px; font-size: 13px; color: var(--muted); text-decoration: none;
+  border: 1px solid transparent;
+}
+.legal-nav a:hover { color: var(--strong); }
+.legal-nav a[aria-current="page"] { color: var(--strong); border-color: var(--line-hover); background: var(--tint); }
+.legal-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1.75rem; }
+.legal-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; color: var(--strong); }
+.legal-head .legal-stand { margin-top: 0.35rem; font-size: 12.5px; color: var(--faint); }
+
+.legal-text { font-size: 15px; line-height: 1.7; color: var(--fg-soft); overflow-wrap: anywhere; hyphens: auto; }
+.legal-text > * + * { margin-top: 0.85rem; }
+.legal-text h2 { margin-top: 2.1rem; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; color: var(--strong); }
+.legal-text h3 { margin-top: 1.4rem; font-size: 0.95rem; font-weight: 600; color: var(--strong); }
+.legal-text h2:first-child, .legal-text h3:first-child { margin-top: 0; }
+.legal-text p, .legal-text ul, .legal-text address { margin-bottom: 0; }
+.legal-text ul { padding-left: 1.2rem; }
+.legal-text li + li { margin-top: 0.35rem; }
+.legal-text address { font-style: normal; color: var(--fg); }
+.legal-text a { color: var(--strong); text-underline-offset: 3px; }
+.legal-text b, .legal-text strong { color: var(--fg); font-weight: 600; }
+.legal-text dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1.25rem; margin: 0; }
+.legal-text dt { color: var(--faint); }
+.legal-text dd { margin: 0; color: var(--fg); }
+.legal-pending {
+  padding: 0.9rem 1rem; border: 1px dashed var(--line-hover); border-radius: var(--r-md); background: var(--glass);
+  color: var(--muted); font-size: 14px;
+}
+.legal-pending b { display: block; color: var(--strong); margin-bottom: 0.2rem; }
+.legal-note { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); font-size: 13px; color: var(--faint); }
+
+/* The quiet links under the card on the landing and auth pages. */
+.legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 0.5rem; font-size: 12px; color: var(--disabled); }
+.legal-links a { color: var(--faint); text-decoration: none; }
+.legal-links a:hover { color: var(--muted); }
+.landing .legal-links { margin-top: 1.5rem; }
+/* DE EN: the language switch at the end of the quiet links. */
+.lang-switch { display: inline-flex; gap: 0.4rem; }
+.lang-switch button {
+  padding: 0; border: 0; background: none; font: inherit; letter-spacing: 0.02em; color: var(--faint); cursor: pointer; border-radius: 3px;
+}
+.lang-switch button:hover { color: var(--muted); }
+.lang-switch button[aria-pressed="true"] { color: var(--muted); font-weight: 600; cursor: default; }
+.lang-switch button:focus-visible { outline: 1px solid var(--line-hover); outline-offset: 2px; }
+@media (max-width: 480px) {
+  /* Phones: the switch gets its own line instead of a dangling dot. */
+  .legal-links .lang-sep { display: none; }
+  .legal-links .lang-switch { flex-basis: 100%; justify-content: center; }
+}
+
+@media (max-width: 767px) {
+  .legal-card.auth-card { padding: 1.75rem 1.25rem; }
+  .legal-head h1 { font-size: 1.45rem; }
+  .legal-text { font-size: 14.5px; }
+  .legal-text dl { grid-template-columns: 1fr; gap: 0.1rem; }
+  .legal-text dd + dt { margin-top: 0.5rem; }
+}
+
+/* The onion host's stand-in for a legal page (clearnet.tsx): the clearnet URL wraps at 390px. */
+.legal-onion-gate a { overflow-wrap: anywhere; }

@@ -1,0 +1,35 @@
+{
+  "name": "uplance-mail-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/build-wasm.mjs && tsc -b && vite build && node scripts/embed.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "check:mail": "node scripts/mail-check.mjs",
+    "check:dav": "node scripts/dav-check.mjs",
+    "check:dav-client": "node scripts/dav-client-check.mjs"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "hash-wasm": "^4.13.0",
+    "openpgp": "^6.3.3",
+    "postal-mime": "^2.7.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.7",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.7",
+    "@types/react": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

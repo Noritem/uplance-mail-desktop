@@ -1,0 +1,33 @@
+// Feature: auth — signing in, signing up, password recovery, and the
+// confirmation links mailed by internal/accounts.
+// Owner: the accounts agent (backend: internal/accounts). Everything in this
+// folder is yours; App.tsx only imports `authRoutes`. Paths: /login, /signup,
+// /forgot, /reset, /verify.
+
+import { useEffect } from "react";
+import { Navigate, type RouteObject } from "react-router";
+import { RequireAnonymous } from "@/api";
+import { ForgotPage } from "./ForgotPage";
+import { LoginPage } from "./LoginPage";
+import { ResetPage } from "./ResetPage";
+import { SignupPage } from "./SignupPage";
+import { VerifyPage } from "./VerifyPage";
+
+/**
+ * The desktop app (VITE_DESKTOP build): sign-up needs Turnstile, which only
+ * works on the real domain, so it opens in the system browser and the app
+ * stays on the sign-in page.
+ */
+function SignupInBrowser() {
+  useEffect(() => { window.open("https://mail.uplance.cloud/signup", "_blank", "noopener"); }, []);
+  return <Navigate to="/login" replace />;
+}
+
+export const authRoutes: RouteObject[] = [
+  { path: "/login", element: <RequireAnonymous><LoginPage /></RequireAnonymous> },
+  { path: "/signup", element: import.meta.env.VITE_DESKTOP === "1" ? <SignupInBrowser /> : <RequireAnonymous><SignupPage /></RequireAnonymous> },
+  { path: "/forgot", element: <RequireAnonymous><ForgotPage /></RequireAnonymous> },
+  { path: "/reset", element: <RequireAnonymous><ResetPage /></RequireAnonymous> },
+  // Opened from mail by anyone (forward targets usually have no account here).
+  { path: "/verify", element: <VerifyPage /> },
+];

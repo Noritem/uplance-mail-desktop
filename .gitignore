@@ -1,0 +1,18 @@
+node_modules/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+.env
+.env.*
+*.log
+
+# Rust / Tauri build output and generated schemas
+src-tauri/target/
+src-tauri/gen/
+
+# Never in the repository: signing keys and passwords
+*.key
+*.pass
+*.pem
+*.p12
+*.pfx

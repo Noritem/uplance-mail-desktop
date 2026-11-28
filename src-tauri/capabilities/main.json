@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The main window: the server event bridge and new-mail notifications, nothing else. No shell, no file system, no opener for the page (external links are opened by the Rust side).",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-sse-open",
+    "allow-sse-close",
+    "allow-notify"
+  ]
+}

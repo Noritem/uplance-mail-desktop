@@ -1,0 +1,95 @@
+// The team role on the admin user page (PUT /api/admin/users/{id}/role):
+// the roles the viewer may set for this person, and for the owner, handing
+// ownership over (they become admin; the new owner needs two-factor
+// sign-in). The person's app follows at once (staff.role_changed).
+
+import { useEffect, useState, type FormEvent } from "react";
+import { api, can, useSession, useUser } from "@/api";
+import { useConfirm, useToast } from "@/components/providers";
+import { Button, ButtonRow, InlineForm, Section, Select } from "@/components/ui";
+import { useT } from "./i18n";
+import { ROLE_LABEL, ROLE_TEXT, roleChoices, roleName, type RoleName } from "./roles";
+import type { AdminUser } from "./types";
+
+export function RoleSection({ u, onChanged }: { u: AdminUser; onChanged: () => void }) {
+  const t = useT();
+  const me = useUser();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const current = roleName(u.staffRole);
+  const [role, setRole] = useState<RoleName>(current);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setRole(current), [current]);
+
+  const choices = roleChoices(me, u);
+  if (choices.length === 0) return null;
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (role === current) return;
+    if (role === "admin" && !(await confirm({ title: t("role.adminTitle", { email: u.email }), body: t("role.adminBody"), ok: t("role.change"), danger: false }))) return;
+    setBusy(true);
+    try {
+      await api.put(`/api/admin/users/${u.id}/role`, { role });
+      toast(t("role.changed"));
+      onChanged();
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section title={t("role.label")} icon="user-check" text={t("role.sectionText")}>
+      {u.status !== "active" && <p className="faint">{t("role.suspended")}</p>}
+      {choices.length > 1 && (
+        <>
+          <InlineForm onSubmit={save}>
+            <Select value={role} onChange={e => setRole(e.target.value as RoleName)} aria-label={t("role.label")}
+              options={choices.map(r => ({ value: r, label: t(ROLE_LABEL[r]) }))} />
+            <Button type="submit" variant="primary" loading={busy} disabled={role === current}>{t("role.change")}</Button>
+          </InlineForm>
+          <p className="faint">{t(ROLE_TEXT[role])}</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * Only the owner sees it, on someone else's active account. twoFactor: the
+ * target has two-factor sign-in on (null while unknown); the new owner needs
+ * it, so the button waits for it.
+ */
+export function OwnerHandover({ u, twoFactor, onDone }: { u: AdminUser; twoFactor: boolean | null; onDone: () => void }) {
+  const t = useT();
+  const me = useUser();
+  const { refresh } = useSession();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  if (!can(me, "owner") || me.id === u.id || u.status !== "active") return null;
+
+  const hand = async () => {
+    if (!(await confirm({ title: t("owner.confirmTitle", { email: u.email }), body: t("owner.confirmBody", { email: u.email }), ok: t("owner.title") }))) return;
+    setBusy(true);
+    try {
+      await api.put(`/api/admin/users/${u.id}/role`, { role: "owner" });
+      toast(t("owner.done"));
+      await refresh().catch(() => undefined);
+      onDone();
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section title={t("owner.title")} danger text={t("owner.text", { email: u.email })}>
+      <ButtonRow><Button variant="danger" loading={busy} disabled={twoFactor !== true} onClick={() => void hand()}>{t("owner.title")}</Button></ButtonRow>
+      {twoFactor === false && <p className="faint">{t("owner.needs2fa", { email: u.email })}</p>}
+    </Section>
+  );
+}

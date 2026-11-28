@@ -1,0 +1,84 @@
+# Builds the desktop app for Windows, macOS and Linux when a version tag
+# (v*) is pushed, and attaches the installers and the updater manifest
+# (latest.json) to a draft GitHub release. Publishing the draft makes
+# https://github.com/Noritem/uplance-mail-desktop/releases/latest/download/latest.json
+# answer, which the app's updater reads.
+#
+# Unsigned for now: Windows code signing is planned through SignPath, macOS
+# builds are not notarized. The updater signature (minisign) is separate and
+# needs the repository secrets TAURI_SIGNING_PRIVATE_KEY (the key file's
+# content) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: "--bundles nsis"
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+          - platform: ubuntu-22.04
+            args: "--bundles deb,appimage"
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: wasm/go.mod
+          cache-dependency-path: wasm/go.sum
+
+      - name: Tauri CLI
+        run: npm ci --no-audit --no-fund
+
+      - name: davcore.wasm from source (replaces the committed build)
+        shell: bash
+        run: |
+          (cd wasm && go test ./...)
+          node scripts/build-wasm.mjs
+
+      - name: Web app (VITE_DESKTOP=1)
+        run: node scripts/build-web.mjs
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Uplance Mail Desktop ${{ github.ref_name }}"
+          releaseBody: "See the assets below. The installers are not code-signed yet."
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
