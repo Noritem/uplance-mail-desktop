@@ -636,10 +636,10 @@ await check("nextPath: ?next= stays on this origin", () => {
 // The password policy answers exactly like the server's: the case table is
 // read from internal/auth/passwordpolicy_test.go, so the two cannot drift.
 await check("pay origin: https only; http only on a loopback host while the app runs on http", () => {
-  assert.equal(payOriginOf("https://pay.uplance.cloud/checkout?lang=de#t=x", "https:"), "https://pay.uplance.cloud");
-  assert.equal(payOriginOf("https://pay.uplance.cloud/checkout", "http:"), "https://pay.uplance.cloud");
+  assert.equal(payOriginOf("https://pay.uplance.email/checkout?lang=de#t=x", "https:"), "https://pay.uplance.email");
+  assert.equal(payOriginOf("https://pay.uplance.email/checkout", "http:"), "https://pay.uplance.email");
   // a deployed app (https) never goes to an http payment page, not even on localhost
-  assert.equal(payOriginOf("http://pay.uplance.cloud/checkout", "https:"), "");
+  assert.equal(payOriginOf("http://pay.uplance.email/checkout", "https:"), "");
   assert.equal(payOriginOf("http://localhost:8025/checkout", "https:"), "");
   assert.equal(payOriginOf("http://pay.localhost:8025/checkout", "https:"), "");
   // local development (docs/BILLING.md): the app on http, the payment pages on a loopback host
@@ -648,17 +648,17 @@ await check("pay origin: https only; http only on a loopback host while the app 
   assert.equal(payOriginOf("http://127.0.0.1:8025/checkout", "http:"), "http://127.0.0.1:8025");
   assert.equal(payOriginOf("http://[::1]:8025/checkout", "http:"), "http://[::1]:8025");
   // only loopback names, even in development
-  for (const u of ["http://pay.uplance.cloud/checkout", "http://localhost.evil.example/x", "http://evil-localhost/x", "http://127.0.0.2/x"]) {
+  for (const u of ["http://pay.uplance.email/checkout", "http://localhost.evil.example/x", "http://evil-localhost/x", "http://127.0.0.2/x"]) {
     assert.equal(payOriginOf(u, "http:"), "", u);
   }
-  for (const u of ["javascript:alert(1)", "data:text/html,x", "//pay.uplance.cloud/x", "not a url", ""]) {
+  for (const u of ["javascript:alert(1)", "data:text/html,x", "//pay.uplance.email/x", "not a url", ""]) {
     assert.equal(payOriginOf(u, "https:"), "", u);
     assert.equal(payOriginOf(u, "http:"), "", u);
   }
 });
 
 await check("legal links on the onion host: the clearnet site, never an .onion one; clearnet unchanged", () => {
-  assert.equal(clearnetHref("/impressum", false, "https://mail.uplance.cloud"), "/impressum");
+  assert.equal(clearnetHref("/impressum", false, "https://uplance.email"), "/impressum");
   assert.equal(clearnetHref("/impressum", false, ""), "/impressum");
   assert.equal(clearnetHref("/impressum", true, "https://mail.example.org"), "https://mail.example.org/impressum");
   assert.equal(clearnetHref("/terms?lang=en", true, "https://mail.example.org/"), "https://mail.example.org/terms?lang=en");
@@ -668,7 +668,7 @@ await check("legal links on the onion host: the clearnet site, never an .onion o
   assert.equal(clearnetHref("/kuendigen", true, "https://abcdef.onion"), CLEARNET_FALLBACK + "/kuendigen");
   assert.equal(clearnetHref("widerruf", true, undefined), CLEARNET_FALLBACK + "/widerruf");
   assert.equal(clearnetHost("https://mail.example.org/x"), "mail.example.org");
-  assert.equal(clearnetHost(null), "mail.uplance.cloud");
+  assert.equal(clearnetHost(null), "uplance.email");
 });
 
 await check("legal anchors: a clause that appears after /api/legal answered is still scrolled to", async () => {

@@ -1,7 +1,7 @@
 // The legal pages on the Tor onion host (docs/ARCHITECTURE.md, legal): the
 // server never serves the operator data there (GET /api/legal "onion"), so
 // the footers link the legal and contract pages to the clearnet site
-// ("Impressum (mail.uplance.cloud)") and those routes, opened on the onion
+// ("Impressum (uplance.email)") and those routes, opened on the onion
 // host, show only that link (ClearnetGate.tsx, in routes.tsx). On clearnet
 // everything is as before: the hooks return the path unchanged and the
 // gate renders its page.
@@ -38,7 +38,7 @@ function useClearnetUrl(onion: boolean): string {
 
 /**
  * The href of a legal page: path unchanged on clearnet; on the onion host the
- * absolute URL on the clearnet site (https://mail.uplance.cloud until the
+ * absolute URL on the clearnet site (https://uplance.email until the
  * server named its own). Use a plain <a href> for it, not a router Link.
  */
 export function useLegalHref(): (path: string) => string {
@@ -47,7 +47,7 @@ export function useLegalHref(): (path: string) => string {
   return (path: string) => clearnetHref(path, onion, url);
 }
 
-/** A link's label: unchanged on clearnet; "Impressum (mail.uplance.cloud)" on the onion host. */
+/** A link's label: unchanged on clearnet; "Impressum (uplance.email)" on the onion host. */
 export function useOnionLabel(): (label: string) => string {
   const t = useT();
   const onion = isOnion();

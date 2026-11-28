@@ -1,11 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage, isApiError, type SessionInfo } from "@/api";
+import { useToast } from "@/components/providers";
 import { AuthCard } from "@/components/shell";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { finishSignIn, type Step } from "@/crypto/unlock";
 import { useT } from "./i18n";
 import { StepLine } from "./StepLine";
 import type { MfaChallenge } from "./types";
+import { legacyRpId, legacySignInURL, useLegacyPasskeys } from "./legacyPasskey";
 import { getPasskey, passkeyProblem, passkeysSupported } from "./webauthn";
 import "./twofa.css";
 
@@ -38,6 +40,10 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
+  // The passkey prompt named the former web address (legacyPasskey.ts).
+  const [usedLegacy, setUsedLegacy] = useState(false);
+  const legacy = useLegacyPasskeys();
+  const toast = useToast();
   const t = useT();
 
   function fail(err: unknown) {
@@ -65,8 +71,12 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
     setError(null);
     try {
       const { publicKey } = await api.post<{ publicKey: Record<string, unknown> }>("/api/auth/mfa/passkey/begin", { mfaToken: challenge.mfaToken });
+      const old = legacyRpId(publicKey);
+      setUsedLegacy(!!old);
       const credential = await getPasskey(publicKey);
-      onDone(await finishSignIn(await api.post<SessionInfo>("/api/auth/mfa/passkey/finish", { mfaToken: challenge.mfaToken, credential }), setStep));
+      const session = await finishSignIn(await api.post<SessionInfo>("/api/auth/mfa/passkey/finish", { mfaToken: challenge.mfaToken, credential }), setStep);
+      if (old) toast(t("legacy.suggest", { old, host: location.hostname }));
+      onDone(session);
     } catch (err) {
       if (err instanceof DOMException) setError(passkeyProblem(err));
       else fail(err);
@@ -92,6 +102,12 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
     ? t.rich("mfa.elsewhere", { hosts: <b>{challenge.passkeyHosts.join(", ")}</b> })
     : null;
 
+  // A passkey of the former web address did not work in this browser (no
+  // Related Origin Requests): its sign-in still opens there once.
+  const fallback = legacy.host && legacy.origin && (usedLegacy || !passkeysSupported())
+    ? <p className="muted">{t.rich("legacy.fallback", { host: legacy.host, link: s => <a href={legacySignInURL(legacy.origin!)}>{s}</a> })}</p>
+    : null;
+
   if (!method) {
     return (
       <AuthCard title={t("mfa.title")} text={t("mfa.needsStep")}>
@@ -99,6 +115,7 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
           {elsewhere ?? t("mfa.noStep")}{" "}
           {elsewhere ? t("mfa.signInThere") : t("mfa.otherBrowser")}
         </Alert>
+        {challenge.methods.includes("passkey") && fallback}
         <Button block onClick={onRestart}>{t("auth.backToSignIn")}</Button>
       </AuthCard>
     );
@@ -131,7 +148,9 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
         </form>
       )}
       {busy && <StepLine step={step} />}
+      {method === "passkey" && !busy && fallback}
       {method === "recovery" && elsewhere && <p className="muted">{elsewhere}</p>}
+
       <p className="auth-alt mfa-switch">
         {methods.filter(m => m !== method).map(m => (
           <button key={m} type="button" className="linklike" onClick={() => choose(m)}>{t(SWITCH_LABEL[m])}</button>

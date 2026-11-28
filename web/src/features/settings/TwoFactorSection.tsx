@@ -18,7 +18,12 @@ import { useT } from "./i18n2fa";
 type Translator = ReturnType<typeof useT>;
 
 /** GET /api/account/2fa (internal/accounts.twoFADTO). */
-export type Passkey = { id: number; name: string; host: string; usableHere: boolean; createdAt: string; lastUsedAt: string | null };
+export type Passkey = {
+  id: number; name: string; host: string; usableHere: boolean;
+  /** Made on the former web address: works here in current browsers, a new one is suggested. */
+  legacy?: boolean;
+  createdAt: string; lastUsedAt: string | null;
+};
 export type TwoFactor = {
   enabled: boolean;
   totp: boolean;
@@ -124,10 +129,15 @@ export function TwoFactorSection() {
 
   const methods = (status.totp ? 1 : 0) + status.passkeys.length;
   const last = methods === 1;
+  // Only passkeys of the former web address work here: suggest a new one.
+  const oldHost = status.passkeys.some(p => p.usableHere && !p.legacy) ? undefined : status.passkeys.find(p => p.legacy)?.host;
   return (
     <Section title={title} icon="shield" text={intro}>
       {status.requiredForAdmins && !status.enabled && (
         <Alert tone="warn">{t("tfa.requiredWarn")}</Alert>
+      )}
+      {oldHost && status.passkeysAvailable && (
+        <Alert tone="info" icon="key">{t("tfa.legacyHint", { old: oldHost, host: location.hostname })}</Alert>
       )}
       <Rows>
         <Row icon="phone" title={t("tfa.app")}
@@ -139,7 +149,7 @@ export function TwoFactorSection() {
         {status.passkeys.map(p => (
           <Row key={p.id} icon="key" title={p.name}
             sub={p.lastUsedAt ? t("tfa.passkeyUsed", { host: p.host, added: formatDate(p.createdAt), last: formatDate(p.lastUsedAt) }) : t("tfa.passkeyUnused", { host: p.host, added: formatDate(p.createdAt) })}
-            aside={p.usableHere ? <Chip tone="ok">{t("tfa.chipPasskey")}</Chip> : <Chip>{t("tfa.chipOtherAddress")}</Chip>}
+            aside={p.legacy ? <Chip>{t("tfa.chipOldAddress")}</Chip> : p.usableHere ? <Chip tone="ok">{t("tfa.chipPasskey")}</Chip> : <Chip>{t("tfa.chipOtherAddress")}</Chip>}
             actions={<>
               <Button square size="sm" icon="edit" aria-label={t("action.rename")} tooltip={t("action.rename")} onClick={() => setRenaming(p)} />
               <Button square size="sm" icon="trash" aria-label={t("action.remove")} tooltip={t("action.remove")} onClick={() => setAction({ kind: "removePasskey", passkey: p })} />

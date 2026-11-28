@@ -319,7 +319,7 @@ function useMyBilling(signedIn: boolean): Mine {
   return s;
 }
 
-/** The onion host's stand-in for the buy buttons: "Nur über mail.uplance.cloud buchbar: <link>". */
+/** The onion host's stand-in for the buy buttons: "Nur über uplance.email buchbar: <link>". */
 function OnionBuy({ href }: { href: string }) {
   const t = useT();
   return (

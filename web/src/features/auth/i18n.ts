@@ -42,6 +42,11 @@ const en = {
   "login.or": "or",
   "login.passkey": "Sign in with a passkey",
   "login.noAccount": "No account yet? <link>Sign up</link>",
+  // Passkeys of the former web address (legacyPasskey.ts)
+  "legacy.button": "Use a passkey from {host}",
+  "legacy.fallback": "Your passkey from {host} does not work in this browser? <link>Sign in on {host}</link>, or use a recovery code.",
+  "legacy.fallbackLogin": "Passkey from {host} not working in this browser? Use your password, or <link>sign in on {host}</link>.",
+  "legacy.suggest": "Signed in with your passkey from {old}. Add a new passkey for {host} under Settings > Security.",
 
   // Second step
   "mfa.title": "Two-step sign-in",
@@ -85,6 +90,7 @@ const en = {
   "signup.closed": "Sign-up is closed right now. Please check back later.",
   "signup.checking": "Checking…",
   "signup.free": "{address} is free",
+  "signup.freePaired": "{address} is free, and {partner} comes with it",
   "signup.addressHint": "{min}–{max} letters, numbers, dots, dashes or underscores.",
   "signup.address": "Address",
   "signup.domain": "Domain",
@@ -191,6 +197,11 @@ const de: Translation<typeof en> = {
   "login.or": "oder",
   "login.passkey": "Mit Passkey anmelden",
   "login.noAccount": "Noch kein Konto? <link>Registrieren</link>",
+  // Passkeys der früheren Web-Adresse (legacyPasskey.ts)
+  "legacy.button": "Passkey von {host} verwenden",
+  "legacy.fallback": "Dein Passkey von {host} funktioniert in diesem Browser nicht? <link>Auf {host} anmelden</link> oder einen Wiederherstellungscode verwenden.",
+  "legacy.fallbackLogin": "Passkey von {host} funktioniert in diesem Browser nicht? Melde dich mit deinem Passwort an oder <link>auf {host}</link>.",
+  "legacy.suggest": "Mit deinem Passkey von {old} angemeldet. Lege unter Einstellungen > Sicherheit einen neuen Passkey für {host} an.",
 
   "mfa.title": "Zwei-Faktor-Anmeldung",
   "mfa.switch.passkey": "Passkey verwenden",
@@ -230,6 +241,7 @@ const de: Translation<typeof en> = {
   "signup.closed": "Die Registrierung ist gerade geschlossen. Schau später noch mal vorbei.",
   "signup.checking": "Wird geprüft…",
   "signup.free": "{address} ist frei",
+  "signup.freePaired": "{address} ist frei, {partner} bekommst du dazu",
   "signup.addressHint": "{min}–{max} Buchstaben, Ziffern, Punkte, Binde- oder Unterstriche.",
   "signup.address": "Adresse",
   "signup.domain": "Domain",

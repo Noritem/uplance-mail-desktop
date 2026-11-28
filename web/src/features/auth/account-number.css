@@ -6,6 +6,13 @@
    rule carries an extra class to win either way. */
 .acct-no code { font-family: var(--font-mono); letter-spacing: 0.06em; font-size: 14px; }
 .acct-no .secret code { word-break: normal; overflow-wrap: normal; }
+/* Phones, with Show and Copy beside it: the number gets the whole line and the
+   buttons go under it (beside them it was one group per line, and at 320px the
+   buttons no longer fit next to a group). */
+@media (max-width: 480px) {
+  .acct-no .secret:has(> .btn ~ .btn) { flex-wrap: wrap; row-gap: 0.25rem; }
+  .acct-no .secret:has(> .btn ~ .btn) code { flex: 1 1 100%; }
+}
 
 /* A calm card at the bottom, centred; the page behind stays usable. */
 .acct-notice {

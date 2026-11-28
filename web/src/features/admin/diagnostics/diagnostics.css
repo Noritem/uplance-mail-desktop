@@ -2,7 +2,7 @@
 .dg-muted { color: var(--muted); font-size: 13px; margin: 0; }
 .dg-mono { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
 .dg-label { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--faint); margin-bottom: 0.25rem; }
-.dg-text { margin: 0; color: var(--fg-soft); font-size: 13px; line-height: 1.5; }
+.dg-text { margin: 0; color: var(--fg-soft); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .dg-err { color: var(--danger); font-size: 12.5px; }
 .dg-link { color: var(--accent-text); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 
@@ -28,7 +28,8 @@
 .dg-check-head .dg-dot { align-self: center; }
 .dg-check-title { font-weight: 500; color: var(--strong); font-size: 13.5px; }
 .dg-check-sum { color: var(--muted); font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
-.dg-check-body { display: grid; gap: 0.65rem; padding: 0.15rem 0.8rem 0.85rem 2.15rem; }
+/* One column that never grows past the card (a long resolver error widened it, and .dg-checks clipped it). */
+.dg-check-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; padding: 0.15rem 0.8rem 0.85rem 2.15rem; }
 .dg-found { margin: 0; padding: 0; list-style: none; font: 12.5px/1.6 var(--font-mono); color: var(--fg-soft); overflow-wrap: anywhere; }
 .dg-code {
   font: 12.5px/1.5 var(--font-mono); background: var(--tint); border: 1px solid var(--line); border-radius: var(--r-md);

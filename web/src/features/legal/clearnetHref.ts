@@ -5,7 +5,7 @@
 // scripts/mail-check.mjs can test it.
 
 /** The clearnet site when the server has not named it (yet). */
-export const CLEARNET_FALLBACK = "https://mail.uplance.cloud";
+export const CLEARNET_FALLBACK = "https://uplance.email";
 
 /** The https origin of url (no path, no trailing slash), else the fallback. Never an .onion host. */
 export function clearnetOrigin(url: string | null | undefined): string {
@@ -24,7 +24,7 @@ export function clearnetHref(path: string, onion: boolean, clearnetUrl: string |
   return clearnetOrigin(clearnetUrl) + (path.startsWith("/") ? path : `/${path}`);
 }
 
-/** "mail.uplance.cloud": the clearnet site's host name, for labels. */
+/** "uplance.email": the clearnet site's host name, for labels. */
 export function clearnetHost(clearnetUrl: string | null | undefined): string {
   return new URL(clearnetOrigin(clearnetUrl)).host;
 }

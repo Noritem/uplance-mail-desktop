@@ -1,0 +1,17 @@
+/* The terms notice (TermsNotice.tsx) on the reminder card of account-number.css. */
+.terms-notice-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.terms-notice-links a { color: var(--strong); }
+.terms-notice p { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .terms-notice .btn-row { grid-template-columns: 1fr; }
+}
+/* Phone landscape: the reminder card is one compact line there and hides its
+   paragraphs; this notice is nothing but its text, so it keeps the text and
+   the links (the title goes) next to the button. */
+@media (max-height: 480px) {
+  .acct-notice.terms-notice { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.15rem; padding: 0.45rem 0.45rem 0.45rem 0.9rem; }
+  .acct-notice.terms-notice h2 { display: none; }
+  .acct-notice.terms-notice p { display: block; grid-column: 1; font-size: 12px; }
+  .acct-notice.terms-notice p.terms-notice-links { display: flex; }
+  .acct-notice.terms-notice .btn-row { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}

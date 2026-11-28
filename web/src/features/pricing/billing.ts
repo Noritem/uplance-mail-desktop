@@ -2,7 +2,7 @@
 // and the errors of /api/billing/*. Used by the pricing page, Settings → Plan
 // & billing and the admin's billing panels.
 //
-// Payments run on a separate origin (payOrigin, e.g. https://pay.uplance.cloud)
+// Payments run on a separate origin (payOrigin, e.g. https://pay.uplance.email)
 // that embeds Stripe; this app never loads Stripe.js (the CSP stays
 // connect-src 'self'). The server hands out a single-use pay link, and the
 // browser goes there only if it is on that origin.

@@ -9,6 +9,7 @@ import { statusTone } from "@/features/domains/util";
 import type { RecordStatus } from "@/features/domains/types";
 import { AdminFrame } from "./AdminFrame";
 import { ForwardReviewSection } from "./ForwardReviewSection";
+import { PairedDomainsSection } from "./PairedDomainsSection";
 import { RoleAddressesSection } from "./RoleAddressesSection";
 import { useT } from "./i18n";
 import type { AdminDomain } from "./types";
@@ -96,6 +97,7 @@ export function DomainsAdminPage() {
         {loading && <div className="btn-row mt"><Spinner /><span className="muted">{t("word.loading")}</span></div>}
         {cursor && !loading && <div className="btn-row mt"><Button onClick={() => void load(true)}>{t("action.loadMore")}</Button></div>}
       </Panel>
+      <PairedDomainsSection />
       <RoleAddressesSection />
       {adding && <AddPlatformDomain onClose={() => setAdding(false)} onAdded={d => { setItems(xs => [d, ...xs]); setAdding(false); }} />}
     </AdminFrame>
@@ -106,7 +108,9 @@ function AddPlatformDomain({ onClose, onAdded }: { onClose: () => void; onAdded:
   const t = useT();
   const toast = useToast();
   const [name, setName] = useState("");
-  const [open, setOpen] = useState(true);
+  // Closed by default: a paired domain may only open after its backfill
+  // (internal/paired, docs/DEPLOY.md section 9).
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {

@@ -4,7 +4,10 @@ import { LegalLayout, Loading, MailLink, OperatorAddress, Pending, SERVICE, useL
 import { MINIMUM_AGE, TERMS_SECTIONS, TERMS_VERSION, TKG_NOTICE } from "./terms";
 import type { LegalInfo } from "./types";
 
-const STAND = { de: `Stand: 28. November 2026 · Fassung ${TERMS_VERSION}`, en: `Last updated: 28 November 2026 · version ${TERMS_VERSION}` };
+const STAND = {
+  de: `Stand: 28. November 2026 · Fassung ${TERMS_VERSION} · Neu in dieser Fassung: neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email`,
+  en: `Last updated: 28 November 2026 · version ${TERMS_VERSION} · New in this version: new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email`,
+};
 
 /**
  * /nutzungsbedingungen and /terms — terms of use for the free plan and the
@@ -161,7 +164,7 @@ function German({ info }: { info: LegalInfo }) {
         § 19 UStG wird keine Umsatzsteuer berechnet. Über das Tor-Netz können keine Pläne gebucht werden.
       </p>
       <p>
-        (2) <b>Vertragsschluss.</b> Die Bestellung erfolgt auf unserer Zahlungsseite (pay.uplance.cloud). Mit dem Klick auf
+        (2) <b>Vertragsschluss.</b> Die Bestellung erfolgt auf unserer Zahlungsseite (pay.uplance.email). Mit dem Klick auf
         „Zahlungspflichtig abonnieren“ geben Sie ein verbindliches Angebot ab; der Vertrag kommt zustande, wenn die Zahlung bestätigt ist.
         Wir bestätigen den Vertrag unverzüglich in Ihrem Uplance-Postfach (Vertragsbestätigung mit diesen Bedingungen und der
         Widerrufsbelehrung). Die Vertragssprache ist Deutsch; der Vertragstext wird von uns nicht gesondert gespeichert, Sie erhalten ihn

@@ -1,6 +1,6 @@
 # Uplance Mail Desktop
 
-The desktop app for [Uplance Mail](https://mail.uplance.cloud), the
+The desktop app for [Uplance Mail](https://uplance.email), the
 end-to-end encrypted mail service. It is the Uplance Mail web app in the
 system webview, made with [Tauri v2](https://v2.tauri.app): small, low on
 memory, and free.
@@ -11,8 +11,8 @@ memory, and free.
 - New-mail notifications, tray icon, mailto: links open compose
 - Signed automatic updates (offered in the tray)
 
-Sign-up and payments open in your browser. Passkeys are bound to
-mail.uplance.cloud and do not work in the app; sign in with your password
+Sign-up and payments open in your browser. Passkeys are bound to the
+web addresses (uplance.email) and do not work in the app; sign in with your password
 and, if you use it, your authenticator code (TOTP).
 
 How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

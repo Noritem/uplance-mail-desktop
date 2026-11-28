@@ -3,7 +3,10 @@ import { BRAND } from "@/lib/brand";
 import { HOSTER, LegalLayout, Loading, MailLink, OperatorAddress, Pending, SERVICE, useLang, useLegalInfo, type Lang } from "./LegalLayout";
 import type { LegalInfo } from "./types";
 
-const STAND = { de: "Stand: November 2026", en: "Last updated: November 2026" };
+const STAND = {
+  de: "Stand: 28. November 2026 · Neu in dieser Fassung: neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
+  en: "Last updated: 28 November 2026 · New in this version: new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
+};
 
 // Every statement here must match what the server does (internal/logs, internal/auth,
 // internal/store, internal/backup, ...). Retention periods: delivery log 30 days
@@ -77,7 +80,7 @@ function German({ info }: { info: LegalInfo }) {
       </p>
       <p>
         <b>Zugang über Tor:</b> Über unseren Onion-Dienst zeigen wir keine Angaben zum Betreiber und verkaufen nichts; Impressum,
-        Datenschutzerklärung, Nutzungsbedingungen, Widerruf und Kündigung finden Sie dort als Link zu https://mail.uplance.cloud. Auch
+        Datenschutzerklärung, Nutzungsbedingungen, Widerruf und Kündigung finden Sie dort als Link zu https://uplance.email. Auch
         über Tor speichern wir keine IP-Adressen; unser Server sieht nur eine Nummer für die Tor-Verbindung und speichert sie nicht.
       </p>
 
@@ -304,7 +307,7 @@ function German({ info }: { info: LegalInfo }) {
         Zeitpunkt.
       </p>
       <p>
-        <b>Zahlungsseite pay.uplance.cloud:</b> Die Zahlungsfelder von Stripe binden wir auf unserer eigenen Zahlungsseite pay.uplance.cloud
+        <b>Zahlungsseite pay.uplance.email:</b> Die Zahlungsfelder von Stripe binden wir auf unserer eigenen Zahlungsseite pay.uplance.email
         ein, die dafür das Skript Stripe.js von js.stripe.com lädt. Dabei kann Stripe zur Betrugsvermeidung Geräte- und Nutzungsdaten erheben
         (z. B. IP-Adresse, Browser- und Geräteinformationen, Eingabeverhalten im Formular) und dafür Cookies und lokalen Speicher einsetzen.
         Das ist für die von Ihnen gewünschte Zahlung unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG); eine Einwilligung ist dafür nicht
@@ -395,7 +398,7 @@ function German({ info }: { info: LegalInfo }) {
           (verhindert Endlosschleifen), und dass Sie einen Hinweis auf „Später“ gestellt haben; endet mit dem Tab.</li>
         <li><b>Service Worker</b> (<code>/sw.js</code>): nur wenn Sie Push-Benachrichtigungen einschalten; er wird beim Abschalten bzw.
           Abmelden wieder entfernt.</li>
-        <li><b>Zahlungsseite pay.uplance.cloud</b>: Cookies und lokaler Speicher von Stripe zur Betrugsvermeidung, nur wenn Sie dort eine
+        <li><b>Zahlungsseite pay.uplance.email</b>: Cookies und lokaler Speicher von Stripe zur Betrugsvermeidung, nur wenn Sie dort eine
           Zahlung beginnen (Abschnitt 7).</li>
         <li><b>Registrierung</b>: Cloudflare Turnstile liest beim Registrieren Browsermerkmale aus, um automatisierte Anmeldungen zu
           erkennen; es lädt erst, wenn Sie mit der Registrierung beginnen (Abschnitt 6).</li>
@@ -466,7 +469,7 @@ function English({ info }: { info: LegalInfo }) {
         take note of them as far as needed to provide and run the service or protect our systems. The supervisory authority for the email
         service is the Federal Commissioner for Data Protection and Freedom of Information (BfDI, Graurheindorfer Str. 153, 53117 Bonn,
         Germany; § 29 TDDDG). <b>Over Tor</b> we show no operator details and sell nothing; the legal pages are linked to
-        https://mail.uplance.cloud, and no IP addresses are stored there either.
+        https://uplance.email, and no IP addresses are stored there either.
       </p>
 
       <h2>Where your data lives</h2>
@@ -577,7 +580,7 @@ function English({ info }: { info: LegalInfo }) {
       <h2>Paid plans: payments through Stripe</h2>
       <p>
         Payments for Business and Business Pro are handled by Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Grand Canal Dock,
-        Dublin, D02 H210, Ireland. You enter payment details only into Stripe's fields on our separate payment page pay.uplance.cloud, which
+        Dublin, D02 H210, Ireland. You enter payment details only into Stripe's fields on our separate payment page pay.uplance.email, which
         loads Stripe.js; Stripe may collect device and usage data there and set cookies or use local storage to prevent fraud (strictly
         necessary for the payment you asked for, § 25(2) no. 2 TDDDG). Stripe.js is never loaded in {BRAND} itself, and card or bank details
         never reach our servers. Stripe processes your invoice e-mail address, name or company, billing address, VAT id, payment details and

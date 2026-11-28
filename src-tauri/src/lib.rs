@@ -18,7 +18,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 /// The server every /api request goes to.
-pub const UPSTREAM: &str = "https://mail.uplance.cloud";
+pub const UPSTREAM: &str = "https://uplance.email";
 /// The app's own URI scheme (proxy.rs).
 pub const SCHEME: &str = "uplance";
 pub const MAIN: &str = "main";

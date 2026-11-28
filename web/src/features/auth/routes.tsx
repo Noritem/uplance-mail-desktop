@@ -19,7 +19,7 @@ import { VerifyPage } from "./VerifyPage";
  * stays on the sign-in page.
  */
 function SignupInBrowser() {
-  useEffect(() => { window.open("https://mail.uplance.cloud/signup", "_blank", "noopener"); }, []);
+  useEffect(() => { window.open("https://uplance.email/signup", "_blank", "noopener"); }, []);
   return <Navigate to="/login" replace />;
 }
 

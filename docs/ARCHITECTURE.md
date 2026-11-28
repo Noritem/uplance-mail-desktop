@@ -9,7 +9,7 @@ engine, one window, no 3D effects, no service worker.
 ```
  webview (http://uplance.localhost/ on Windows, uplance://localhost/ elsewhere)
    |  pages, scripts, wasm  -> embedded in the binary (src-tauri/src/proxy.rs)
-   |  fetch("/api/...")     -> Rust proxy -> https://mail.uplance.cloud/api/...
+   |  fetch("/api/...")     -> Rust proxy -> https://uplance.email/api/...
    |  server events         <- Rust holds GET /api/events, emits Tauri events
    |  notify / sse_open     -> Tauri commands (the only IPC the page may use)
    v
@@ -23,7 +23,7 @@ embedding (compressed at build time). It is served from a custom URI scheme,
 `uplance`, registered with `register_asynchronous_uri_scheme_protocol`. On
 Windows WebView2 maps it to `http://uplance.localhost/`, which browsers treat
 as a secure context, so WebCrypto, WebAssembly and workers behave as on
-`https://mail.uplance.cloud`. Paths without a file fall back to
+`https://uplance.email`. Paths without a file fall back to
 `index.html` (the single-page app's routes); a missing file is a 404.
 
 HTML answers carry the web app's Content-Security-Policy, adapted to this
@@ -37,7 +37,7 @@ browser, see below). No remote script is ever loaded.
 
 Every request to `/api/*` on the app origin is answered by Rust
 (`proxy.rs`), which forwards it with `reqwest` (rustls, HTTPS only, no
-redirects) to `https://mail.uplance.cloud/api/*`:
+redirects) to `https://uplance.email/api/*`:
 
 - method, query string and body are passed on unchanged;
 - of the request headers only `Content-Type`, `Accept`, `Accept-Language`,
@@ -54,7 +54,7 @@ The web app's CSRF handling is unchanged: it reads the token from
 ## Cookie storage
 
 The session cookie (`__Host-um_session`) never reaches the webview. Rust
-keeps the cookies of `mail.uplance.cloud` in its own small jar (`jar.rs`)
+keeps the cookies of `uplance.email` in its own small jar (`jar.rs`)
 and adds them to every proxied request. The jar is saved, as JSON, in the
 operating system's credential store via the `keyring` crate:
 
@@ -153,8 +153,8 @@ restarts).
 
 | | Web app | Desktop app |
 |---|---|---|
-| Sign-up | in the app (Turnstile) | opens https://mail.uplance.cloud/signup in the browser; Turnstile is bound to the real domain |
-| Passkeys | yes | no: passkeys are bound to mail.uplance.cloud, the app's origin is different. The button is hidden; sign in with password and TOTP |
+| Sign-up | in the app (Turnstile) | opens https://uplance.email/signup in the browser; Turnstile is bound to the real domain |
+| Passkeys | yes | no: passkeys are bound to the web origins (uplance.email, mail.uplance.cloud); the app's origin is different. The button is hidden; sign in with password and TOTP |
 | Two-factor (TOTP) | yes | yes |
 | Session cookie | browser cookie | Rust jar in the OS credential store |
 | Server events | EventSource | Rust stream bridged by Tauri events |

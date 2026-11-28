@@ -36,7 +36,7 @@ export type LegalInfo = {
   onionHost: string;
   /** This page came through the onion service: operator is empty then (never served over Tor). */
   onion?: boolean;
-  /** The clearnet site's origin, e.g. https://mail.uplance.cloud: the legal pages' home on the onion host. */
+  /** The clearnet site's origin, e.g. https://uplance.email: the legal pages' home on the onion host. */
   clearnetUrl?: string;
 };
 

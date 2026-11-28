@@ -147,7 +147,7 @@ export function longDate(iso: string, lang: Lang): string {
 }
 
 /** The domains shown in the texts. */
-export const SERVICE = { host: "mail.uplance.cloud", domains: "@uplance.cloud und @casacloner.com", domainsEn: "@uplance.cloud and @casacloner.com" };
+export const SERVICE = { host: "uplance.email", domains: "@uplance.email, @uplance.cloud und @casacloner.com", domainsEn: "@uplance.email, @uplance.cloud and @casacloner.com" };
 
 /** Where the service is hosted (processor under Art. 28 GDPR). Verified; no postal address on purpose. */
 export const HOSTER = { de: "24fire GmbH (Deutschland)", en: "24fire GmbH (Germany)" };

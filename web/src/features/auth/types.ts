@@ -12,6 +12,8 @@ export type SignupConfig = {
   minPasswordLength: number;
   minLocalLength: number;
   maxLocalLength: number;
+  /** Offered domain -> the partner domain whose address the account gets too (internal/paired). */
+  paired?: Record<string, string>;
 };
 
 /** GET /api/auth/signup/check */

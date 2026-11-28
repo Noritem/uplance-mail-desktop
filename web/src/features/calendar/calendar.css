@@ -210,6 +210,8 @@
 }
 @media (max-width: 520px) {
   .cal-pair { grid-template-columns: minmax(0, 1fr); }
+  /* A 52px day has no room for "Sa 28" with today's pill: weekday above the date. */
+  .cal-view-week .tg-dayname > span { display: block; }
 }
 
 /* Touch: every target at least 44px. */

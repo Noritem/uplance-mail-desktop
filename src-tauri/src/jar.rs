@@ -1,4 +1,4 @@
-//! The cookie jar for the one upstream host (mail.uplance.cloud).
+//! The cookie jar for the one upstream host (uplance.email).
 //!
 //! The session cookie (`__Host-um_session`) lives here, in the Rust side;
 //! the webview never sees it. The jar is kept in the operating system's

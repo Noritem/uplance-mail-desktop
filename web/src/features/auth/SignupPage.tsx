@@ -170,7 +170,9 @@ export function SignupPage() {
         ? <Status tone="warn">{t("signup.checking")}</Status>
         : r
           ? r.available
-            ? <Status tone="ok">{t("signup.free", { address: `${localNorm}@${domain}` })}</Status>
+            ? <Status tone="ok">{cfg.paired?.[domain]
+                ? t("signup.freePaired", { address: `${localNorm}@${domain}`, partner: `${localNorm}@${cfg.paired[domain]}` })
+                : t("signup.free", { address: `${localNorm}@${domain}` })}</Status>
             : <Status tone="danger">{availabilityText(r.reason, cfg, t) || r.message}</Status>
           : t("signup.addressHint", { min: cfg.minLocalLength, max: cfg.maxLocalLength });
     // Before the human check has started, "Create mailbox" starts it.

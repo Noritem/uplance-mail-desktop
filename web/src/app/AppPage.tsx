@@ -21,6 +21,7 @@ import type { IconAlias, IconName } from "@/components/ui";
 import { AccountNumberNotice } from "@/features/auth/AccountNumberNotice";
 import { RecoveryBanner } from "@/features/keys/RecoveryBanner";
 import { NoticesBanner } from "@/features/notices/NoticesBanner";
+import { TermsNotice } from "@/features/legal/TermsNotice";
 import type { Mailbox } from "@/features/mail/types";
 import { useT } from "@/i18n";
 import { BRAND } from "@/lib/brand";
@@ -100,6 +101,7 @@ export function AppPage({ title, layout = "column", mailNav, children }: {
         <AccountNumberNotice />
         <RecoveryBanner />
         <NoticesBanner />
+        <TermsNotice />
       </div>
     </Drawer.Provider>
   );

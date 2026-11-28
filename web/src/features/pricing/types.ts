@@ -34,7 +34,7 @@ export type BillingPlans = {
   currency: string;
   /** false: the plans are listed but Stripe could not be asked for prices right now. */
   pricesAvailable: boolean;
-  /** Where payments run (https://pay.uplance.cloud); "" when buying is off. */
+  /** Where payments run (https://pay.uplance.email); "" when buying is off. */
   payOrigin: string;
   plans: Plan[];
 };

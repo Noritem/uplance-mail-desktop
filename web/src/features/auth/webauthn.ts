@@ -28,7 +28,7 @@ function toText(buf: ArrayBuffer | null | undefined): string | undefined {
 
 /** Whether this browser can use passkeys at all. */
 export function passkeysSupported(): boolean {
-  // The desktop app's origin is not mail.uplance.cloud, which passkeys are bound to.
+  // The desktop app's origin is not a web origin passkeys are bound to (uplance.email, mail.uplance.cloud).
   if (import.meta.env.VITE_DESKTOP === "1") return false;
   return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && !!navigator.credentials;
 }
