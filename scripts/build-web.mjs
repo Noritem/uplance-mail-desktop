@@ -22,10 +22,17 @@ if (!existsSync(join(web, "package.json"))) {
   process.exit(1);
 }
 if (!existsSync(join(web, "node_modules"))) {
-  const npm = process.env.npm_execpath && process.env.npm_execpath.endsWith(".js")
-    ? process.env.npm_execpath
-    : join(dirname(node), "node_modules", "npm", "bin", "npm-cli.js");
-  run([npm, "ci", "--no-audit", "--no-fund"]);
+  // npm's own script: next to node.exe on Windows, under lib/ on macOS and Linux.
+  const candidates = [
+    process.env.npm_execpath,
+    join(dirname(node), "node_modules", "npm", "bin", "npm-cli.js"),
+    join(dirname(node), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+  ].filter(p => p && p.endsWith(".js") && existsSync(p));
+  if (candidates.length === 0) {
+    console.error("build-web: npm-cli.js not found next to node; install npm or run `npm ci` in web/ yourself");
+    process.exit(1);
+  }
+  run([candidates[0], "ci", "--no-audit", "--no-fund"]);
 }
 run([join(web, "node_modules", "typescript", "bin", "tsc"), "-b"]);
 run([join(web, "node_modules", "vite", "bin", "vite.js"), "build"]);
