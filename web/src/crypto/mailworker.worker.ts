@@ -1,15 +1,18 @@
 // Bulk decryption of sealed metas off the main thread (mailworker.ts). The
 // keys arrive decrypted from the page and live only in this worker's memory.
 // Also opens end-to-end (PGP/MIME) messages for their protected subject and
-// a preview (the list shows "..." otherwise; docs/E2EE.md, stage C).
+// a preview (the list shows "..." otherwise; docs/E2EE.md, stage C), and adds
+// the paired address's user ID to the account key (uids.ts).
 import * as openpgp from "openpgp";
 import PostalMime from "postal-mime";
 import { MAX_PLAINTEXT, OpenRefusedError, openSecureMime } from "./pgpmime";
+import { addPairedUserID } from "./uids";
 
 type In =
   | { type: "keys"; keys: Uint8Array[] }
   | { type: "metas"; job: number; items: { id: number; data: Uint8Array }[] }
-  | { type: "e2ee"; job: number; id: number; data: Uint8Array; sealed: boolean };
+  | { type: "e2ee"; job: number; id: number; data: Uint8Array; sealed: boolean }
+  | { type: "uids"; job: number; fingerprint: string; publicKey: Uint8Array; hint: string[] };
 
 /** A sealed meta is a small JSON object; anything inflating past this is refused. */
 const MAX_META = 1 << 20;
@@ -49,6 +52,18 @@ self.onmessage = (e: MessageEvent<In>) => {
         } catch {
           // a key that does not parse decrypts nothing
         }
+      }
+    });
+    return;
+  }
+  if (msg.type === "uids") {
+    ready = ready.then(async () => {
+      try {
+        const key = keys.find(k => k.getFingerprint().toUpperCase() === msg.fingerprint.toUpperCase());
+        if (!key) throw new Error("the active key is not unlocked here");
+        post({ job: msg.job, uids: await addPairedUserID(key, msg.publicKey, msg.hint) });
+      } catch (e) {
+        post({ job: msg.job, uidsError: String(e instanceof Error ? e.message : e) });
       }
     });
     return;

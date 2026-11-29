@@ -23,6 +23,7 @@ import {
   SECURE_KDF, verifiedWhole,
 } from "../src/crypto/pgpmime.ts";
 import { decryptWith } from "../src/crypto/pgp.ts";
+import { addPairedUserID, keyEmails, MAX_USER_IDS, pairedAddress } from "../src/crypto/uids.ts";
 
 // The Go vectors use cheap Argon2id parameters, below what the browser
 // accepts from a server; the floor itself is checked further down.
@@ -182,6 +183,169 @@ await check("browser key fixture", async () => {
   }
   const key = await openPrivateKey(v.userId, v.generation, fx.fingerprint, u(v.ak), u(fx.sealedPrivate));
   assert.equal(key.getFingerprint().toUpperCase(), fx.fingerprint);
+});
+
+// ── user IDs for the paired address (src/crypto/uids.ts) ──
+// Both kinds of account key: one OpenPGP.js made (the browser key fixture)
+// and one go-crypto made (crypt.GenerateKey, the vectors), both for
+// anna@example.org, paired here (test pairs) with uplance.email. The uploads
+// are written once to testdata/browser-uids.json; internal/crypt's
+// TestBrowserUserIDs checks that MergeUserIDs accepts them.
+const alice0 = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "x@example.org" }], format: "object" })).privateKey;
+const testPairs = { "example.org": "uplance.email" };
+const uidsFile = new URL("../src/crypto/testdata/browser-uids.json", import.meta.url);
+const uidCases = [];
+for (const kind of ["openpgpjs", "go"]) {
+  await check(`paired user ID (${kind} key): added, fingerprint, subkeys and old mail unchanged`, async () => {
+    const fx = JSON.parse(await readFile(keyFile, "utf8"));
+    const [fp, pubB64, sealed] = kind === "go" ? [v.fingerprint, v.publicKey, v.sealedPrivate] : [fx.fingerprint, fx.publicKey, fx.sealedPrivate];
+    const key = await openPrivateKey(v.userId, v.generation, fp, u(v.ak), u(sealed));
+    const stored = u(pubB64);
+    const before = await openpgp.readKey({ binaryKey: stored });
+    const signup = keyEmails(before)[0];
+    assert.equal(signup, "anna@example.org");
+    const old = await openpgp.encrypt({ message: await openpgp.createMessage({ binary: new TextEncoder().encode("old mail") }),
+      encryptionKeys: before, format: "binary" });
+
+    // The hint is what the server lists; anything on it but the derived partner is ignored.
+    const hint = [signup, "anna@uplance.email", "mellow.storm.1443@uplance.cloud", "ceo@bank.example"];
+    const t0 = Date.now();
+    const res = await addPairedUserID(key, stored, hint, { pairs: testPairs });
+    assert.ok(res, "something added");
+    assert.deepEqual(res.added, ["anna@uplance.email"]);
+    const after = await openpgp.readKey({ binaryKey: res.key });
+    assert.equal(after.getFingerprint(), before.getFingerprint(), "fingerprint");
+    assert.deepEqual(after.getSubkeys().map(s => s.getFingerprint()), before.getSubkeys().map(s => s.getFingerprint()), "subkeys");
+    assert.deepEqual(keyEmails(after), [signup, "anna@uplance.email"]);
+    assert.equal((await after.getPrimaryUser()).user.userID.email, signup, "the sign-up address stays primary");
+    for (const r of await after.verifyAllUsers()) assert.equal(r.valid, true, `self-certification of ${r.userID}`);
+    assert.equal((await after.getEncryptionKey()).getFingerprint(), (await before.getEncryptionKey()).getFingerprint(), "encryption subkey");
+    assert.equal(String(await after.getExpirationTime()), String(await before.getExpirationTime()), "expiry");
+    const props = c => JSON.stringify([c.preferredSymmetricAlgorithms, c.preferredHashAlgorithms, c.preferredCompressionAlgorithms,
+      c.keyFlags && [...c.keyFlags], c.features && [...c.features], c.keyExpirationTime || 0]);
+    const ref = (await before.getPrimaryUser()).selfCertification;
+    const added = after.users[1].selfCertifications[0];
+    assert.equal(props(added), props(ref), "expiry, flags, features and preferences copied");
+    assert.ok(!added.isPrimaryUserID, "not primary");
+    const back = t0 - added.created.getTime();
+    assert.ok(back > 4 * 60 * 1000 && back < 6 * 60 * 1000, `dated 5 minutes back (${back} ms)`);
+    assert.equal(after.toPacketList().length, before.toPacketList().length + 2, "one user ID and one certification more");
+
+    // Old mail opens, new mail to the new key opens, signatures verify with it.
+    eq(await decryptWith([key], old), new TextEncoder().encode("old mail"), "old mail");
+    const fresh = await openpgp.encrypt({ message: await openpgp.createMessage({ text: "new" }), encryptionKeys: after, signingKeys: key, format: "binary" });
+    const opened = await openpgp.decrypt({ message: await openpgp.readMessage({ binaryMessage: fresh }), decryptionKeys: key, verificationKeys: after, expectSigned: true });
+    assert.equal(opened.data, "new");
+
+    // Idempotent; nothing when the server does not list the partner; the
+    // built-in pairs do not pair example.org; the wrong key.
+    assert.equal(await addPairedUserID(key, res.key, hint, { pairs: testPairs }), null, "nothing left to add");
+    assert.equal(await addPairedUserID(key, stored, [signup, "ceo@bank.example"], { pairs: testPairs }), null, "partner not active");
+    assert.equal(await addPairedUserID(key, stored, hint), null, "example.org is not a paired domain");
+    await assert.rejects(addPairedUserID(alice0, stored, hint, { pairs: testPairs }), /not the account's key/);
+    uidCases.push({ kind, fingerprint: fp, stored: pubB64, upload: b64(res.key), added: res.added });
+  });
+}
+
+// Security review: a compromised server lists any addresses (an alias, an
+// external address) and any limit; the browser signs only the partner it
+// derives itself from the key and the built-in pairs.
+await check("paired user ID: never an address only the server names", async () => {
+  const { privateKey, publicKey } = await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "anna@uplance.cloud" }],
+    format: "object", date: new Date(Date.now() - 3600_000) });
+  assert.equal(pairedAddress("Anna@uplance.cloud"), "anna@uplance.email");
+  assert.equal(pairedAddress("anna@uplance.email"), "anna@uplance.cloud");
+  assert.equal(pairedAddress("anna@example.org"), null);
+  const res = await addPairedUserID(privateKey, publicKey.write(), ["anna@uplance.email", "mellow.storm.1443@uplance.cloud", "ceo@bank.example"]);
+  assert.deepEqual(res.added, ["anna@uplance.email"]);
+  const k = await openpgp.readKey({ binaryKey: res.key });
+  assert.deepEqual(keyEmails(k), ["anna@uplance.cloud", "anna@uplance.email"]);
+  // Only foreign addresses on the list: nothing is signed at all.
+  assert.equal(await addPairedUserID(privateKey, publicKey.write(), ["mellow.storm.1443@uplance.cloud", "ceo@bank.example"]), null);
+  // A key that has MAX_USER_IDS already gets nothing more.
+  assert.equal(MAX_USER_IDS, 2);
+  const two = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "bob@uplance.cloud" }, { email: "bob@x.test" }], format: "object" })).privateKey;
+  assert.equal(await addPairedUserID(two, two.toPublic().write(), ["bob@uplance.email"]), null);
+});
+
+// Security review, round 2. Compatibility: OpenPGP.js keys as setup.ts
+// makes them and go-crypto keys as crypt.GenerateKey makes them
+// (testdata/go-keys.json, written by internal/crypt's TestWriteGoKeys) all
+// get the paired user ID here, and internal/crypt's TestBrowserReviewFixture
+// checks that the server takes every one of them (no legitimate key locked
+// out). Residual: OpenPGP.js self-certifications whose features (0x03) and
+// v5 AEAD preferences, or two key-flag octets, differ from the primary
+// user's, which the server must refuse.
+const reviewFile = new URL("../src/crypto/testdata/browser-uids-review.json", import.meta.url);
+await check("paired user ID: setup-style keys of both kinds all get it", async () => {
+  const hint = ["anna@uplance.cloud", "anna@uplance.email"];
+  const compat = [];
+  for (let i = 0; i < 20; i++) {
+    const { privateKey, publicKey } = await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "anna@uplance.cloud" }],
+      format: "object", date: new Date(Date.now() - 5 * 60 * 1000) });
+    const stored = publicKey.write();
+    const res = await addPairedUserID(privateKey, stored, hint);
+    assert.deepEqual(res?.added, ["anna@uplance.email"], `openpgpjs key ${i}`);
+    compat.push({ kind: "openpgpjs", fingerprint: privateKey.getFingerprint().toUpperCase(), stored: b64(stored), upload: b64(res.key) });
+  }
+  const goKeys = JSON.parse(await readFile(new URL("../src/crypto/testdata/go-keys.json", import.meta.url), "utf8"));
+  assert.ok(goKeys.length >= 10, "go keys");
+  for (const g of goKeys) {
+    const priv = await openpgp.readPrivateKey({ binaryKey: u(g.private) });
+    const res = await addPairedUserID(priv, u(g.stored), hint);
+    assert.deepEqual(res?.added, ["anna@uplance.email"], `go key ${g.fingerprint}`);
+    const after = await openpgp.readKey({ binaryKey: res.key });
+    for (const r of await after.verifyAllUsers()) assert.equal(r.valid, true, `self-certification of ${r.userID}`);
+    compat.push({ kind: "go", fingerprint: g.fingerprint, stored: g.stored, upload: b64(res.key) });
+  }
+
+  // The reviewer's residual variants, signed by hand with OpenPGP.js.
+  const { privateKey, publicKey } = await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "anna@uplance.cloud" }],
+    format: "object", date: new Date(Date.now() - 3600_000) });
+  const pub = await openpgp.readKey({ binaryKey: publicKey.write() });
+  const { selfCertification: ref } = await pub.getPrimaryUser();
+  const signer = privateKey.keyPacket;
+  const uploads = {};
+  const variants = {
+    features03_aeadOCB: s => { s.features = [0x03]; s.preferredAEADAlgorithms = [openpgp.enums.aead.ocb]; },
+    flags2octets: s => { s.keyFlags = [ref.keyFlags[0], 0x08]; },
+  };
+  for (const [name, mut] of Object.entries(variants)) {
+    const userID = openpgp.UserIDPacket.fromObject({ email: "anna@uplance.email" });
+    const sig = new openpgp.SignaturePacket();
+    sig.signatureType = openpgp.enums.signature.certPositive;
+    sig.publicKeyAlgorithm = signer.algorithm;
+    sig.hashAlgorithm = openpgp.enums.hash.sha256;
+    sig.keyFlags = ref.keyFlags; sig.keyExpirationTime = ref.keyExpirationTime;
+    sig.preferredSymmetricAlgorithms = ref.preferredSymmetricAlgorithms; sig.preferredHashAlgorithms = ref.preferredHashAlgorithms;
+    sig.preferredCompressionAlgorithms = ref.preferredCompressionAlgorithms; sig.preferredAEADAlgorithms = ref.preferredAEADAlgorithms;
+    sig.features = ref.features; sig.keyNeverExpires = ref.keyNeverExpires; sig.preferredCipherSuites = ref.preferredCipherSuites;
+    mut(sig);
+    await sig.sign(signer, { userID, key: signer }, new Date(Date.now() - 60_000), false, { ...openpgp.config });
+    // OpenPGP.js itself takes them as valid: only the server's raw comparison stops them.
+    await sig.verify(pub.keyPacket, openpgp.enums.signature.certPositive, { userID, key: pub.keyPacket }, new Date(), false, openpgp.config);
+    const list = pub.toPacketList();
+    const at = list.findIndex(p => p.constructor.tag === openpgp.enums.packet.publicSubkey);
+    const pl = new openpgp.PacketList();
+    pl.push(...list.slice(0, at), userID, sig, ...list.slice(at));
+    uploads[name] = b64(pl.write());
+  }
+  try {
+    await readFile(reviewFile, "utf8");
+  } catch {
+    await writeFile(reviewFile, JSON.stringify({ compat, residual: { stored: b64(publicKey.write()), uploads } }, null, 1) + "\n");
+    console.log("     wrote", reviewFile.pathname);
+  }
+});
+
+await check("user IDs fixture for Go", async () => {
+  try {
+    await readFile(uidsFile, "utf8");
+  } catch {
+    assert.equal(uidCases.length, 2, "both cases ran");
+    await writeFile(uidsFile, JSON.stringify({ cases: uidCases }, null, 2) + "\n");
+    console.log("     wrote", uidsFile.pathname);
+  }
 });
 
 // ── stage C: PGP/MIME, signatures, password messages (src/crypto/pgpmime.ts) ──

@@ -60,6 +60,13 @@
 .facts dd:has(> .keys-fp) { white-space: normal; overflow: visible; text-overflow: clip; }
 .facts > div:has(.keys-fp) { grid-column: 1 / -1; }
 
+/* The addresses the key covers: one per line on narrow screens, wrapped beside each other on wide ones. */
+.facts dd:has(> .keys-uids) { white-space: normal; overflow: visible; text-overflow: clip; }
+.facts > div:has(.keys-uids) { grid-column: 1 / -1; }
+.keys-uids { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.keys-uids > span { min-width: 0; overflow-wrap: anywhere; }
+.keys-uids-note { margin: 0; font-size: 13px; }
+
 /* Touch screens: the locked hint is a 44 px target; the row keeps its height. */
 @media (pointer: coarse) {
   .keys-locked { min-height: 44px; margin-block: -11px; }

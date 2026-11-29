@@ -1,6 +1,6 @@
-﻿import { useEffect, useState, type FormEvent } from "react";
+﻿import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, errorMessage, isApiError, query, useSession, type SessionInfo } from "@/api";
+import { api, errorMessage, query, useSession, type SessionInfo } from "@/api";
 import { AuthCard, AuthLayout } from "@/components/shell";
 import { Alert, Button, ButtonLink, Checkbox, Field, Input, Select, Spinner, Status } from "@/components/ui";
 import { markFreshAccount } from "@/features/keys/RecoveryKey";
@@ -16,6 +16,7 @@ import { formatAccountNumber } from "./accountNumber";
 import { AccountNumberSecret } from "./AccountNumberSecret";
 import { useT } from "./i18n";
 import { NewPasswordField } from "./PasswordStrength";
+import { signupFailure, type SignupAlert } from "./signupFailure";
 import { StepLine } from "./StepLine";
 import { Turnstile } from "./Turnstile";
 import type { Availability, SignupConfig } from "./types";
@@ -51,6 +52,10 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [step, setStep] = useState<Step | null>(null);
+  // The failure message sits next to the button and is scrolled to: at the
+  // top of the form it was off screen, and a refused sign-up looked like
+  // being sent back to the form (signupFailure.ts).
+  const errorRef = useRef<HTMLDivElement>(null);
   // The new session, held back until the user has seen their account number.
   const [created, setCreated] = useState<SessionInfo | null>(null);
   const t = useT();
@@ -91,8 +96,22 @@ export function SignupPage() {
     return () => { clearTimeout(timer); ctl.abort(); };
   }, [cfg, localNorm, domain]);
 
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+
+  function alertText(a: SignupAlert): string {
+    if ("text" in a) return t("signup.failed", { reason: a.text });
+    if (a.key === "signup.rejected") return t("signup.rejected", { detail: a.detail });
+    if (a.key === "signup.rateLimited") return t("signup.failed", { reason: t("signup.rateLimited") });
+    return t(a.key);
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    // A second submit while the first runs would send the same single-use
+    // Turnstile token again (Enter, or a click on the busy button).
+    if (busy) return;
     if (cfg?.turnstileSiteKey && !captchaStarted) { setCaptchaStarted(true); return; }
     if (!cfg || problem) return;
     const address = `${localNorm}@${domain}`;
@@ -109,15 +128,12 @@ export function SignupPage() {
       setStep(null);
     } catch (err) {
       setStep(null);
-      if (isApiError(err) && err.fields) setFields(err.fields);
-      if (isApiError(err, "address_taken")) {
-        setFields({ localPart: err.message });
-        setCheck({ state: "done", result: { available: false, reason: "taken" } });
-      } else if (isApiError(err, "rate_limited")) {
-        setError(t("signup.rateLimited"));
-      } else if (!isApiError(err, "validation_failed")) {
-        setError(errorMessage(err));
-      }
+      // Never silent: field messages go under their fields, and the
+      // message next to the button says what happened.
+      const f = signupFailure(err, errorMessage);
+      setFields(f.fields);
+      if (f.taken) setCheck({ state: "done", result: { available: false, reason: "taken" } });
+      setError(alertText(f.alert));
       if (cfg.turnstileSiteKey) setCaptchaReset(n => n + 1);
       setBusy(false);
     }
@@ -184,7 +200,6 @@ export function SignupPage() {
     // puts the old value back and swallows the first character typed.
     body = (
       <form onSubmit={submit} className="stack" noValidate onInput={startCaptcha} onChange={startCaptcha}>
-        {error && <Alert tone="error">{error}</Alert>}
         <Field label={t("signup.address")} hint={addrHint}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
             <Input name="localPart" autoComplete="off" required autoFocus value={local} onChange={e => setLocal(e.target.value)}
@@ -199,8 +214,11 @@ export function SignupPage() {
         </Field>
         <NewPasswordField label={t("auth.password")} name="new-password" required value={password} problem={problem} min={minPassword} error={fields.password}
           onChange={v => { setPassword(v); if (fields.password) setFields(({ password: _, ...rest }) => rest); }} />
-        <Field label={t("signup.recovery")} hint={fields.recoveryEmail ?? t("signup.recoveryHint")}>
-          <Input type="email" name="recovery" autoComplete="email" value={recovery} onChange={e => setRecovery(e.target.value)} placeholder={t("signup.recoveryPlaceholder")} />
+        <Field label={t("signup.recovery")} hint={fields.recoveryEmail
+          ? <span style={{ color: "var(--danger-text)" }}>{fields.recoveryEmail}</span>
+          : t("signup.recoveryHint")}>
+          <Input type="email" name="recovery" autoComplete="email" value={recovery} onChange={e => setRecovery(e.target.value)} placeholder={t("signup.recoveryPlaceholder")}
+            aria-invalid={!!fields.recoveryEmail || undefined} />
         </Field>
         <Checkbox
           checked={terms}
@@ -222,6 +240,7 @@ export function SignupPage() {
         )}
         {captchaBroken && <Alert tone="warn">{t("signup.captchaBroken")}</Alert>}
         {noWasm && <Alert tone="warn" icon="lock">{t("wasm.needed")}</Alert>}
+        {error && <div ref={errorRef} style={{ scrollMarginBlock: "1rem" }}><Alert tone="error">{error}</Alert></div>}
         <Button type="submit" variant="primary" block loading={busy} disabled={!canSubmit || noWasm}>{t("signup.submit")}</Button>
         {busy && <StepLine step={step} />}
       </form>

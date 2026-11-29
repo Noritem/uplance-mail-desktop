@@ -24,6 +24,7 @@ import { CLEARNET_FALLBACK, clearnetHost, clearnetHref } from "../src/features/l
 import { hashId, scrollToWhenPresent } from "../src/features/legal/hashTarget.ts";
 import { swAction } from "../src/api/swPolicy.ts";
 import { MINIMUM_AGE, TERMS_SECTIONS, TERMS_VERSION, TKG_NOTICE } from "../src/features/legal/terms.ts";
+import { FORM_FIELDS, signupFailure } from "../src/features/auth/signupFailure.ts";
 
 let failed = 0;
 async function check(name, fn) {
@@ -751,6 +752,63 @@ await check("signup: the human check starts in the bubble phase (a capture-phase
   const src = readFileSync(new URL("../src/features/auth/SignupPage.tsx", import.meta.url), "utf8");
   assert.ok(src.includes("onInput={startCaptcha}") && src.includes("onChange={startCaptcha}"), "startCaptcha not on onInput/onChange");
   assert.ok(!/on(Input|Change)Capture=\{startCaptcha\}/.test(src), "startCaptcha on a capture-phase handler");
+});
+
+await check("signup: a refused sign-up is never silent (uplance.email: 'sent back to the form')", () => {
+  // Found after the move to uplance.email: a refused sign-up showed its
+  // error at the top of the form, off screen while the user is at the
+  // button, and a validation answer for a field the form does not show
+  // showed nothing at all.
+  // An ApiError (src/api/client.ts) without importing the client: its
+  // BroadcastChannel would keep Node running.
+  class ApiError extends Error {
+    constructor(status, code, message, fields = {}) { super(message); this.status = status; this.code = code; this.fields = fields; }
+  }
+  const text = e => `T(${e.code ?? e.message})`;
+  const v = fields => new ApiError(422, "validation_failed", "Some fields are invalid", fields);
+
+  // A field the form does not show: a general message with the server's words.
+  let f = signupFailure(v({ publicKey: "The key is not valid." }), text);
+  assert.deepEqual(f.fields, {});
+  assert.deepEqual(f.alert, { key: "signup.rejected", detail: "The key is not valid." });
+  for (const name of ["kdf", "salt", "termsVersion", "captchaToken", "keys"]) {
+    f = signupFailure(v({ [name]: "x" }), text);
+    assert.equal(f.alert.key, "signup.rejected", name);
+  }
+  // Shown and hidden fields together: both.
+  f = signupFailure(v({ password: "Too short.", salt: "Bad salt." }), text);
+  assert.deepEqual(f.fields, { password: "Too short." });
+  assert.deepEqual(f.alert, { key: "signup.rejected", detail: "Bad salt." });
+  // No fields at all: still a message (the server's).
+  f = signupFailure(v({}), text);
+  assert.deepEqual(f.alert, { key: "signup.rejected", detail: "Some fields are invalid" });
+  // Only shown fields: they go under the fields, the button says to look there.
+  for (const name of FORM_FIELDS) {
+    f = signupFailure(v({ [name]: "Wrong." }), text);
+    assert.deepEqual(f.fields, { [name]: "Wrong." }, name);
+    assert.deepEqual(f.alert, { key: "signup.checkFields" }, name);
+  }
+  // Taken: under the address, the live check flips, and a message at the button.
+  f = signupFailure(new ApiError(409, "address_taken", "This address is already taken."), text);
+  assert.deepEqual(f, { fields: { localPart: "This address is already taken." }, taken: true, alert: { key: "signup.checkFields" } });
+  // Everything else (human check, rate limits, network, a crypto error in the browser): the error's text.
+  assert.deepEqual(signupFailure(new ApiError(429, "rate_limited", "Too many"), text).alert, { key: "signup.rateLimited" });
+  for (const code of ["captcha_failed", "captcha_required", "captcha_unavailable", "signup_disabled", "network", "http_502", "bad_json"]) {
+    assert.deepEqual(signupFailure(new ApiError(400, code, "m"), text).alert, { text: `T(${code})` }, code);
+  }
+  assert.deepEqual(signupFailure(new TypeError("argon2 worker failed"), text).alert, { text: "T(argon2 worker failed)" });
+  assert.deepEqual(signupFailure("odd", () => "generic").alert, { text: "generic" });
+
+  // The page uses it, puts the message right above the button and refuses a second submit while busy.
+  const src = readFileSync(new URL("../src/features/auth/SignupPage.tsx", import.meta.url), "utf8");
+  assert.ok(src.includes("signupFailure(err, errorMessage)"), "SignupPage does not use signupFailure");
+  assert.ok(/\{error && <div ref=\{errorRef\}[^\n]*\n\s*<Button type="submit"/.test(src), "the error is not right above the submit button");
+  assert.ok(src.includes("if (busy) return;"), "no guard against a second submit");
+  // Every key the page may show exists in both languages.
+  const i18n = readFileSync(new URL("../src/features/auth/i18n.ts", import.meta.url), "utf8");
+  for (const k of ["signup.failed", "signup.checkFields", "signup.rejected", "signup.rateLimited"]) {
+    assert.equal(i18n.split(`"${k}":`).length - 1, 2, `${k} not in en and de`);
+  }
 });
 
 if (failed) {

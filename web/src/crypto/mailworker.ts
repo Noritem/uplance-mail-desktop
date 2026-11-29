@@ -6,6 +6,7 @@
 import { getKeyring, onKeyringChange } from "./keys";
 import { decryptWith, fromBase64, parseMeta, type SealedMeta } from "./pgp";
 import type { OpenRefusal } from "./pgpmime";
+import { addPairedUserID } from "./uids";
 
 /** null: this meta could not be decrypted with the tab's keys. */
 export type MetaResult = Map<number, SealedMeta | null>;
@@ -17,6 +18,9 @@ const jobs = new Map<number, (r: MetaResult) => void>();
 /** One answer of the worker; error: true, or why an end-to-end message was refused. */
 type WorkerResult = { id: number; subject?: string; preview?: string; error?: boolean | OpenRefusal };
 const e2eeJobs = new Map<number, (r: WorkerResult | undefined) => void>();
+/** What addPairedUserID answered in the worker, or why it failed (gone: the keyring went away). */
+type UIDResult = { uids?: { key: Uint8Array; added: string[] } | null; uidsError?: string };
+const uidJobs = new Map<number, (r: UIDResult) => void>();
 
 onKeyringChange(() => {
   if (!worker) return;
@@ -31,6 +35,8 @@ function stop() {
   jobs.clear();
   for (const resolve of e2eeJobs.values()) resolve(undefined);
   e2eeJobs.clear();
+  for (const resolve of uidJobs.values()) resolve({ uidsError: "gone" });
+  uidJobs.clear();
 }
 
 function sendKeys(w: Worker) {
@@ -46,7 +52,13 @@ function getWorker(): Worker | null {
   }
   try {
     const w = new Worker(new URL("./mailworker.worker.ts", import.meta.url), { type: "module" });
-    w.onmessage = (e: MessageEvent<{ job: number; results: WorkerResult[] }>) => {
+    w.onmessage = (e: MessageEvent<{ job: number; results: WorkerResult[] } & UIDResult>) => {
+      const uid = uidJobs.get(e.data.job);
+      if (uid) {
+        uidJobs.delete(e.data.job);
+        uid(e.data);
+        return;
+      }
       const e2ee = e2eeJobs.get(e.data.job);
       if (e2ee) {
         e2eeJobs.delete(e.data.job);
@@ -113,4 +125,27 @@ export async function decryptMetas(items: { id: number; encMeta: string }[]): Pr
     }
   }
   return out;
+}
+
+/**
+ * Adds the paired address's user ID to the account's key (uids.ts
+ * addPairedUserID: the address is derived from the key, hint only says
+ * whether the server has it active), signed with the tab's unlocked key of
+ * that fingerprint, in the worker (on the main thread where there is none).
+ * null: nothing to add. Throws when the key is not unlocked here or the
+ * keyring went away.
+ */
+export async function certifyUserIDs(fingerprint: string, publicKey: Uint8Array, hint: string[]):
+  Promise<{ key: Uint8Array; added: string[] } | null> {
+  const keys = getKeyring()?.keys ?? [];
+  const key = keys.find(k => k.getFingerprint().toUpperCase() === fingerprint.toUpperCase());
+  if (!key) throw new Error("the active key is not unlocked in this tab");
+  const w = getWorker();
+  if (!w) return addPairedUserID(key, publicKey, hint);
+  const job = nextJob++;
+  const p = new Promise<UIDResult>(resolve => uidJobs.set(job, resolve));
+  w.postMessage({ type: "uids", job, fingerprint, publicKey, hint });
+  const r = await p;
+  if (r.uidsError !== undefined) throw new Error(r.uidsError);
+  return r.uids ?? null;
 }

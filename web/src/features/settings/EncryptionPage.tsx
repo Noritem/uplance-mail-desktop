@@ -3,6 +3,7 @@ import { api, errorMessage, isApiError, useUser } from "@/api";
 import { useToast } from "@/components/providers";
 import { Alert, Button, ButtonRow, Dialog, Facts, Field, Icon, Meter, PasswordInput, Section, Status, Switch } from "@/components/ui";
 import { getKeyring, onKeyringChange } from "@/crypto/keys";
+import { keyUserIDs, loadKeyUserIDs, missingUserIDs, onKeyUserIDs, type KeyUserIDs } from "@/crypto/uidsync";
 import { credential, newRecoveryKey, type Step } from "@/crypto/unlock";
 import { StepLine } from "@/features/auth/StepLine";
 import { ContactKeysSection } from "./ContactKeysSection";
@@ -96,16 +97,35 @@ function Hero({ status }: { status: KeyStatus }) {
   );
 }
 
-/** The account key: fingerprint, age, generations and the public key. */
+/** The key's user IDs and the account's addresses (crypto/uidsync.ts), loaded once per user. */
+function useKeyUserIDs(userId: number, fingerprint?: string): KeyUserIDs | null {
+  const data = useSyncExternalStore(onKeyUserIDs, () => keyUserIDs(userId));
+  useEffect(() => {
+    const cur = keyUserIDs(userId);
+    if (userId && (!cur || cur.fingerprint !== fingerprint)) void loadKeyUserIDs(userId).catch(() => undefined);
+  }, [userId, fingerprint]);
+  return data;
+}
+
+/** The account key: fingerprint, age, generations, the addresses it covers and the public key. */
 function KeySection({ status }: { status: KeyStatus }) {
   const t = useKeysT();
+  const user = useUser();
+  const uids = useKeyUserIDs(user.id, status.fingerprint);
+  const shown = uids?.hasKey && uids.fingerprint === status.fingerprint ? uids : null;
+  const pending = shown ? missingUserIDs(shown).length : 0;
   return (
     <Section title={t("enc.key.title")} icon="key" text={t("enc.key.text")}>
       <Facts items={[
         { label: t("enc.fingerprint"), value: <span className="keys-fp">{groupFingerprint(status.fingerprint ?? "")}</span> },
         { label: t("enc.created"), value: formatDate(status.createdAt) },
         { label: t("enc.generations"), value: t.number(status.generations) },
+        ...(shown && shown.userIds.length > 0 ? [{
+          label: t("enc.uids"),
+          value: <span className="keys-uids">{shown.userIds.map(a => <span key={a}>{a}</span>)}</span>,
+        }] : []),
       ]} />
+      {pending > 0 && <p className="muted keys-uids-note">{pending === 1 ? t("enc.uids.pendingOne") : t("enc.uids.pending", { n: t.number(pending) })}</p>}
       <div className="keys-public">
         <a className="btn" href="/api/keys/public" download>
           <Icon name="download" />

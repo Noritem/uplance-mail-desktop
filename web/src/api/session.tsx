@@ -12,6 +12,8 @@ import { Spinner } from "@/components/ui";
 import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken } from "./client";
 import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
+// Adds the paired address's user ID to the account key at every unlock.
+import "@/crypto/uidsync";
 import { HOME_PATH, nextPath } from "./nextPath";
 import { tidyServiceWorker } from "./serviceWorker";
 
