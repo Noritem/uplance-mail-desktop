@@ -24,8 +24,13 @@ workflow builds unsigned installers exactly as before.
 3. In this repository, Settings → Secrets and variables → Actions:
    - Secret `SIGNPATH_API_TOKEN`: the CI user's API token
    - Variable `SIGNPATH_ORGANIZATION_ID`: the organization id
-   - Optional variables if the slugs differ: `SIGNPATH_PROJECT_SLUG`,
-     `SIGNPATH_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`
+   - Variables for the slugs as SignPath shows them (it may turn names into
+     slugs like `Uplance_Mail_Desktop`): `SIGNPATH_PROJECT_SLUG`,
+     `SIGNPATH_POLICY_SLUG`, optionally `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`
+     (empty: the project's default artifact configuration)
+   - For a test policy with a self-signed certificate: `SIGNPATH_TEST_SIGNING`
+     = `true`; the workflow then accepts only the certificate in
+     `.signpath/test-signing.cer`. Remove it for real signing.
 
 The variable `SIGNPATH_ORGANIZATION_ID` switches signing on.
 

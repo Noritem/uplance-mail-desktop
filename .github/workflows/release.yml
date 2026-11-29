@@ -106,7 +106,7 @@ jobs:
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'uplance-mail-desktop' }}
           signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'installer' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed
@@ -117,7 +117,7 @@ jobs:
         env:
           # A test policy signs with a self-signed certificate that Windows does
           # not trust: then only require that a signature is there.
-          TEST_SIGNING: ${{ vars.SIGNPATH_POLICY_SLUG == 'test-signing' }}
+          TEST_SIGNING: ${{ vars.SIGNPATH_TEST_SIGNING == 'true' }}
         run: |
           $f = Get-ChildItem signed -Recurse -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $f) { throw 'SignPath returned no installer' }
