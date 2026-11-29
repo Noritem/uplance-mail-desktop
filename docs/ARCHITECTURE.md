@@ -119,7 +119,7 @@ The window only ever shows the app origin. Any other navigation, and any
 `window.open` or `target="_blank"` link to another origin, is cancelled and
 the URL is opened in the system browser (`on_navigation`, `on_new_window`,
 tauri-plugin-opener, called from Rust; the page cannot call the opener).
-This covers payments (`https://pay.uplance.cloud`), the legal pages and help
+This covers payments (`https://pay.uplance.email`), the legal pages and help
 when they link out, and any link in a message.
 
 ## Updater
