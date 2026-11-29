@@ -54,6 +54,24 @@ version in `wasm/go.mod`). The built wasm is committed so the app also
 builds without Go; the release workflow always rebuilds it from source. To
 rebuild it yourself: `cd wasm && go test ./... && cd .. && node scripts/build-wasm.mjs`.
 
+## Code signing policy
+
+Free code signing for Windows is provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org) (being set up; see
+[docs/SIGNING.md](docs/SIGNING.md)).
+
+- Committers and reviewers: [Noritem](https://github.com/Noritem)
+- Approvers: [Noritem](https://github.com/Noritem)
+
+Only builds made by this repository's release workflow from a version tag are
+signed, and every signing request is approved by hand.
+
+**Privacy:** this program does not transfer any information to other networked
+systems unless requested by the user or the person installing or operating it.
+It talks to the Uplance Mail service you sign in to (uplance.email) and checks
+GitHub for signed updates of the app itself. The service's privacy policy:
+https://uplance.email/privacy
+
 ## License
 
 Copyright (C) Uplance Mail contributors.

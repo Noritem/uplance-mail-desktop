@@ -4,10 +4,14 @@
 # https://github.com/Noritem/uplance-mail-desktop/releases/latest/download/latest.json
 # answer, which the app's updater reads.
 #
-# Unsigned for now: Windows code signing is planned through SignPath, macOS
-# builds are not notarized. The updater signature (minisign) is separate and
-# needs the repository secrets TAURI_SIGNING_PRIVATE_KEY (the key file's
-# content) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+# Windows code signing runs through SignPath Foundation once it is set up
+# (docs/SIGNING.md): the repository variable SIGNPATH_ORGANIZATION_ID and the
+# secret SIGNPATH_API_TOKEN switch it on. Without them the installer stays
+# unsigned and the steps below are skipped. macOS builds are not notarized.
+# The updater signature (minisign) is separate and needs the repository
+# secrets TAURI_SIGNING_PRIVATE_KEY (the key file's content) and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD; after Authenticode signing changes the
+# installer, it is made again over the signed file.
 
 name: Release
 
@@ -82,3 +86,76 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+      # --- Windows code signing (SignPath), only when configured ---
+
+      - name: Unsigned installer as a workflow artifact
+        id: unsigned
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Sign the installer (SignPath)
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'uplance-mail-desktop' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'installer' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Check the Authenticode signature
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem signed -Recurse -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $f) { throw 'SignPath returned no installer' }
+          $s = Get-AuthenticodeSignature -FilePath $f.FullName
+          if ($s.Status -ne 'Valid') { throw "Authenticode: $($s.Status)" }
+          $s.SignerCertificate.Subject
+
+      - name: Replace the installer with the signed one, new updater signature
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          signed=$(find signed -name '*-setup.exe' | head -n1)
+          test -n "$signed"
+          # GitHub stores spaces in asset names as dots; use that name so
+          # --clobber replaces the unsigned installer tauri-action uploaded.
+          out=windows-signed; mkdir -p "$out"
+          exe="$out/$(basename "$signed" | tr ' ' '.')"
+          cp "$signed" "$exe"
+          npx tauri signer sign "$exe"
+          test -s "$exe.sig"
+          gh release upload "$GITHUB_REF_NAME" "$exe" "$exe.sig" --clobber
+
+  # latest.json is written by every build job; the Windows entry is patched
+  # with the signed installer's updater signature after all of them are done.
+  windows-manifest:
+    needs: build
+    if: vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Point latest.json at the signed installer
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REF_NAME"; repo="$GITHUB_REPOSITORY"
+          gh release download "$R" -R "$repo" -p latest.json -p '*_x64-setup.exe.sig' -D m
+          sig=$(cat m/*_x64-setup.exe.sig)
+          jq --arg sig "$sig" '.platforms |= with_entries(if (.key | startswith("windows-")) then .value.signature = $sig else . end)' m/latest.json > latest.json
+          jq '.platforms | with_entries(select(.key | startswith("windows-")))' latest.json
+          gh release upload "$R" -R "$repo" latest.json --clobber
