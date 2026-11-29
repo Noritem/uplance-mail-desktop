@@ -114,12 +114,17 @@ jobs:
       - name: Check the Authenticode signature
         if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
         shell: pwsh
+        env:
+          # A test policy signs with a self-signed certificate that Windows does
+          # not trust: then only require that a signature is there.
+          TEST_SIGNING: ${{ vars.SIGNPATH_POLICY_SLUG == 'test-signing' }}
         run: |
           $f = Get-ChildItem signed -Recurse -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $f) { throw 'SignPath returned no installer' }
           $s = Get-AuthenticodeSignature -FilePath $f.FullName
-          if ($s.Status -ne 'Valid') { throw "Authenticode: $($s.Status)" }
-          $s.SignerCertificate.Subject
+          if (-not $s.SignerCertificate) { throw "Authenticode: no signature ($($s.Status))" }
+          if ($s.Status -ne 'Valid' -and $env:TEST_SIGNING -ne 'true') { throw "Authenticode: $($s.Status)" }
+          "$($s.Status): $($s.SignerCertificate.Subject)"
 
       - name: Replace the installer with the signed one, new updater signature
         if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
