@@ -17,6 +17,17 @@ and, if you use it, your authenticator code (TOTP).
 
 How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Download
+
+Installers for Windows, macOS and Linux:
+https://github.com/Noritem/uplance-mail-desktop/releases/latest
+
+Windows builds are code-signed through the [SignPath Foundation](https://signpath.org)
+(free code signing by [SignPath.io](https://about.signpath.io)); see the
+[code signing policy](#code-signing-policy). Until that is in place the
+installers are unsigned, and SmartScreen may warn: choose "More info", then
+"Run anyway". On macOS, open the app the first time with right-click → Open.
+
 ## Build
 
 Requirements: Node 22.12+, Rust stable, and the
