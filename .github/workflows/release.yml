@@ -123,7 +123,10 @@ jobs:
           if (-not $f) { throw 'SignPath returned no installer' }
           $s = Get-AuthenticodeSignature -FilePath $f.FullName
           if (-not $s.SignerCertificate) { throw "Authenticode: no signature ($($s.Status))" }
-          if ($s.Status -ne 'Valid' -and $env:TEST_SIGNING -ne 'true') { throw "Authenticode: $($s.Status)" }
+          if ($env:TEST_SIGNING -eq 'true') {
+            # .signpath/test-signing.cer: the self-signed test certificate.
+            if ($s.SignerCertificate.Thumbprint -ne '51CCDF52C5520EE3527C9AD6EA52CDF92B53E4C8') { throw "signed with $($s.SignerCertificate.Thumbprint), not the test certificate" }
+          } elseif ($s.Status -ne 'Valid') { throw "Authenticode: $($s.Status)" }
           "$($s.Status): $($s.SignerCertificate.Subject)"
 
       - name: Replace the installer with the signed one, new updater signature
