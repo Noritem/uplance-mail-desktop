@@ -9,7 +9,7 @@ memory, and free.
 - Your session stays in the operating system's credential store, never in
   the webview
 - New-mail notifications, tray icon, mailto: links open compose
-- Signed automatic updates (offered in the tray)
+- Signed automatic updates (downloaded in the background, installed while the app sits in the tray)
 
 Sign-up and payments open in your browser. Passkeys are bound to the
 web addresses (uplance.email) and do not work in the app; sign in with your password

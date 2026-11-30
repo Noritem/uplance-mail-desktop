@@ -126,15 +126,19 @@ when they link out, and any link in a message.
 
 tauri-plugin-updater reads
 `https://github.com/Noritem/uplance-mail-desktop/releases/latest/download/latest.json`
-at start (after 20 s) and every six hours. Updates are signed with a
+at start (after 20 s) and every hour. Updates are signed with a
 minisign key; the public key is in `src-tauri/tauri.conf.json`, the private
 key and its password are kept outside the repository (on the maintainer's
 machine, and as the CI secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Until the first release the URL
-answers 404; every failure is ignored quietly. A found update is offered in
-the tray and with one notification, and installed only when the user picks
-it (on Windows the NSIS installer runs in passive mode, then the app
-restarts).
+answers 404; every failure is ignored quietly. A found update is downloaded in
+the background at once and installed by itself when the window has been
+closed to the tray (or minimized) for two minutes; drafts autosave long
+before that. Until then the tray offers "restart and update now" and one
+notification says it is ready. On Windows the NSIS installer runs in passive
+mode and starts the new version; elsewhere the app restarts. An update
+installed from the tray brings the app back in the tray (a marker file in
+the app data directory), so it never pops the window up.
 
 ## Security
 

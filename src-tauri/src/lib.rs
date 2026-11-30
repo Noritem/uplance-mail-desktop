@@ -69,6 +69,7 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+    update::window_hidden(app, false);
 }
 
 /// A mailto: link (from the OS or a link in a message): compose in the app.
@@ -142,6 +143,9 @@ pub fn run() {
                 }
             });
 
+            // Restarted by an automatic update while in the tray: stay there
+            // (update.rs). A mailto: link still opens the window.
+            let in_tray = update::take_start_in_tray(&handle) && start == "/";
             let url = url::Url::parse(&format!("{}{}", app_origin(), start))?;
             let nav = handle.clone();
             let popup = handle.clone();
@@ -149,6 +153,7 @@ pub fn run() {
                 .title("Uplance Mail")
                 .inner_size(1200.0, 800.0)
                 .min_inner_size(380.0, 520.0)
+                .visible(!in_tray)
                 .on_navigation(move |u| {
                     if is_app_url(u) || u.scheme() == "about" {
                         return true;
@@ -192,6 +197,7 @@ pub fn run() {
                     if let Some(w) = app.get_webview_window(window.label()) {
                         tray::memory_low(&w, true);
                     }
+                    update::window_hidden(app, true);
                 }
             }
         })
