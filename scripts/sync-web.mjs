@@ -12,6 +12,12 @@
 // Then scripts/build-wasm.mjs builds davcore.wasm from wasm/ into web/ (needs
 // Go). With --no-wasm-build, or without Go, the main repository's last build
 // is copied instead (web/public/assets/davcore-*.wasm, web/src/wasm/*.gen.*).
+//
+// Only committed work is copied: the sync stops when the copied paths of the
+// main repository have uncommitted changes or untracked files, and it copies
+// tracked files only (nothing git ignores, like a stray .npmrc). Where the
+// snapshot comes from is written to web/SNAPSHOT: the tag (when HEAD has
+// one), the commit and the git tree of each copied directory.
 
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -34,6 +40,38 @@ try {
   process.exit(1);
 }
 
+// ── provenance: a clean, committed state of the main repository ─────────
+
+const gitIn = (dir, ...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
+let top;
+try {
+  top = gitIn(main, "rev-parse", "--show-toplevel");
+} catch {
+  console.error(`sync-web: ${main} is not a git repository; only a committed state is synced`);
+  process.exit(1);
+}
+const git = (...a) => gitIn(top, ...a);
+const inTop = p => relative(top, p).split(sep).join("/");
+const webRel = inTop(src);
+const PATHS = [webRel, inTop(join(main, "internal", "dav", "davcore")), inTop(join(main, "cmd", "davcore-wasm")), inTop(join(main, "go.mod"))];
+const dirty = git("status", "--porcelain", "--untracked-files=all", "--", ...PATHS);
+if (dirty) {
+  console.error(`sync-web: uncommitted or untracked files in the main repository:\n${dirty}\ncommit or stash them first`);
+  process.exit(1);
+}
+/** Tracked files under web/ (paths relative to web/): the only ones copied. */
+const tracked = new Set(
+  git("ls-files", "-z", "--", webRel).split("\0").filter(Boolean).map(f => relative(webRel, f).split(sep).join("/")),
+);
+const commit = git("rev-parse", "HEAD");
+const tag = git("tag", "--points-at", "HEAD", "--sort=-version:refname").split("\n").filter(Boolean)[0] ?? "";
+const snapshot = [
+  `tag ${tag || "-"}`,
+  `commit ${commit}`,
+  ...PATHS.slice(0, 3).map(p => `tree ${git("rev-parse", `HEAD:${p}`)} ${p}`),
+  "",
+].join("\n");
+
 // ── web/ ─────────────────────────────────────────────────────────────────
 
 /** Never copied: dependencies, builds, secrets, test output, generated files. */
@@ -55,8 +93,14 @@ await mkdir(dst, { recursive: true });
 for (const name of await readdir(dst)) {
   if (name !== "node_modules") await rm(join(dst, name), { recursive: true, force: true });
 }
-await cp(src, dst, { recursive: true, filter: p => !skip(p) });
-console.log(`sync-web: ${src} -> web/`);
+const copied = async p => {
+  if (skip(p)) return false;
+  const rel = relative(src, p).split(sep).join("/");
+  return !rel || tracked.has(rel) || (await stat(p)).isDirectory();
+};
+await cp(src, dst, { recursive: true, filter: copied });
+await writeFile(join(dst, "SNAPSHOT"), snapshot);
+console.log(`sync-web: ${src} -> web/ (${tag || "untagged"} ${commit.slice(0, 12)})`);
 
 // ── wasm/ (Go source) ────────────────────────────────────────────────────
 

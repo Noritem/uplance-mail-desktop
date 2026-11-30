@@ -31,6 +31,11 @@ url = "2"
 percent-encoding = "2"
 httpdate = "1"
 
+[dev-dependencies]
+# The CSP test (lib.rs) hashes index.html's inline script like a browser.
+sha2 = "0.10"
+base64 = "0.22"
+
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", features = ["windows-native"] }
 # The same versions wry uses: the memory target of a hidden window (tray.rs).

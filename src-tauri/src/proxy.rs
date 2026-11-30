@@ -2,40 +2,24 @@
 //! it as `http://uplance.localhost/`, a secure context for WebCrypto).
 //!
 //! - `/api/*` is forwarded to the real server (`UPSTREAM`) with the session
-//!   cookie from the jar; the answer goes back without its cookies.
+//!   cookie from the jar; the answer goes back without its cookies. What the
+//!   app itself cannot have sent (another origin, a sandboxed frame) is
+//!   refused first.
 //! - Everything else is the web app, embedded in the binary, with the SPA
 //!   fallback to index.html and the web app's CSP adapted to this origin.
 
-use crate::{jar::Jar, State, UPSTREAM};
+use crate::{app_origin, jar::Jar, State, UPSTREAM};
 use std::borrow::Cow;
 use tauri::http::{header, HeaderValue, Method, Request, Response, StatusCode};
 use tauri::{AppHandle, Manager};
 
-/// The web app's CSP (internal/httpapi/spa.go appCSP) for the app origin:
-/// no Turnstile (sign-up opens in the browser), the Tauri IPC in
-/// connect-src, no inline scripts (the desktop index.html has none).
-pub const APP_CSP: &str = concat!(
-    "default-src 'self'; ",
-    "script-src 'self' 'wasm-unsafe-eval'; ",
-    "worker-src 'self'; ",
-    "style-src 'self' 'unsafe-inline'; ",
-    "img-src 'self' data: blob:; ",
-    "media-src 'self' data: blob:; ",
-    "font-src 'self' data:; ",
-    "connect-src 'self' ipc: http://ipc.localhost; ",
-    "frame-src 'self' blob:; ",
-    "object-src 'none'; ",
-    "base-uri 'self'; ",
-    "form-action 'self'; ",
-    "frame-ancestors 'none'; ",
-    "require-trusted-types-for 'script'; ",
-    "trusted-types uplance-quote uplance-parse uplance-frame uplance-static uplance-script default dompurify; ",
-    "report-uri /api/csp-report"
-);
+/// Only used should Tauri give an HTML asset without its CSP (it always
+/// does, see below): nothing runs then.
+const NO_CSP_FALLBACK: &str = "default-src 'none'; frame-ancestors 'none'";
 
 /// Request headers passed on to the server. Never Origin, Referer, Cookie
-/// (the jar's) or the Sec-Fetch-* family: the server treats the app like any
-/// non-browser client.
+/// (the jar's) or the webview's Sec-Fetch-* family; `refused` has checked
+/// them, and the server gets a fixed `Sec-Fetch-Site: same-origin`.
 const FORWARD: &[&str] = &[
     "content-type",
     "accept",
@@ -103,22 +87,58 @@ fn asset(app: &AppHandle, path: &str) -> Res {
         }
     }
     let html = a.mime_type.starts_with("text/html") || !file;
+    // The CSP is app.security.csp in tauri.conf.json: the web app's appCSP
+    // (internal/httpapi/spa.go) for this origin, without Turnstile (sign-up
+    // opens in the browser), with the Tauri IPC in connect-src. Tauri also
+    // sends it on its own protocol. It adds the hash of index.html's inline
+    // theme script to script-src, like spa.go does (plus those of the app's
+    // own .js files); style-src is left alone (dangerousDisableAssetCsp-
+    // Modification), since a style nonce would switch off 'unsafe-inline'.
+    let csp = a.csp_header.clone().unwrap_or_else(|| NO_CSP_FALLBACK.to_string());
     let mut b = Response::builder()
         .header(header::CONTENT_TYPE, a.mime_type.as_str())
         .header("X-Content-Type-Options", "nosniff")
         .header("Referrer-Policy", "no-referrer");
     if html {
         b = b
-            .header("Content-Security-Policy", APP_CSP)
+            .header("Content-Security-Policy", csp)
             .header("X-Frame-Options", "DENY")
             .header(header::CACHE_CONTROL, "no-cache");
     }
     b.body(Cow::Owned(a.bytes)).unwrap()
 }
 
+/// What the app's own page cannot have sent: a request another site or a
+/// sandboxed (opaque-origin) frame started. Browsers mark such requests with
+/// Sec-Fetch-Site (WebView2 does not pass it to a custom scheme, WebKit may).
+/// fetch and XMLHttpRequest send Origin with every non-GET request and with
+/// every cross-origin one (`null` from a sandboxed frame), so a request that
+/// can change something must carry the app's Origin, and no request may
+/// carry another.
+fn refused(req: &Request<Vec<u8>>) -> bool {
+    let h = req.headers();
+    if let Some(site) = h.get("sec-fetch-site") {
+        if site != "same-origin" && site != "none" {
+            return true;
+        }
+    }
+    // The browser's own CSP reports (report-uri) carry Origin: null under
+    // the page's no-referrer policy; they change nothing.
+    if req.uri().path() == "/api/csp-report" {
+        return false;
+    }
+    match h.get(header::ORIGIN) {
+        Some(o) => o.as_bytes() != app_origin().as_bytes(),
+        None => req.method() != Method::GET && req.method() != Method::HEAD,
+    }
+}
+
 async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     let state = app.state::<State>();
     let path = req.uri().path().to_string();
+    if refused(&req) {
+        return json_error(StatusCode::FORBIDDEN, "cross_site", "Only the app itself may send this request.");
+    }
     // The event stream cannot go through a custom scheme (no streaming):
     // the Rust side holds it (sse.rs).
     if path == "/api/events" {
@@ -134,8 +154,17 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
             rb = rb.header(*name, v.as_bytes());
         }
     }
+    // The server's browser checks (CrossOriginProtection, Fetch Metadata)
+    // see the app's own request: refused() has let only those through.
+    rb = rb.header("sec-fetch-site", "same-origin");
     if let Some(c) = state.jar.header() {
         rb = rb.header(header::COOKIE, c);
+    }
+    // Sign-out ends the session here whatever the server answers (or if it
+    // cannot be reached): the cookie went into this request already.
+    let logout = method == Method::POST && path == "/api/auth/logout";
+    if logout {
+        state.jar.clear();
     }
     let body = req.into_body();
     if !body.is_empty() {
@@ -163,7 +192,7 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     };
 
     // Sign-out: the web app's logout, or the server finds the session gone.
-    let signed_out = (method == Method::POST && path == "/api/auth/logout")
+    let signed_out = logout
         || (status == StatusCode::UNAUTHORIZED
             && !path.starts_with("/api/auth/")
             && std::str::from_utf8(&bytes).is_ok_and(|s| s.contains("\"unauthorized\"")));
@@ -187,4 +216,35 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
 /// Keeps the cookies a response sets.
 pub fn take_cookies(jar: &Jar, headers: &reqwest::header::HeaderMap) {
     jar.store(headers.get_all(reqwest::header::SET_COOKIE).iter().filter_map(|v| v.to_str().ok()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn req(method: Method, path: &str, headers: &[(&str, &str)]) -> Request<Vec<u8>> {
+        let mut b = Request::builder().method(method).uri(format!("{}{path}", app_origin()));
+        for (k, v) in headers {
+            b = b.header(*k, *v);
+        }
+        b.body(Vec::new()).unwrap()
+    }
+
+    /// The headers WebView2 sends to the custom scheme (checked with a probe
+    /// app): no Sec-Fetch-*, Origin on non-GET and cross-origin requests.
+    #[test]
+    fn refuses_what_the_app_cannot_send() {
+        let me = app_origin();
+        assert!(!refused(&req(Method::GET, "/api/me", &[])));
+        assert!(!refused(&req(Method::POST, "/api/auth/logout", &[("origin", me)])));
+        assert!(!refused(&req(Method::DELETE, "/api/x", &[("origin", me), ("sec-fetch-site", "same-origin")])));
+        assert!(!refused(&req(Method::POST, "/api/csp-report", &[("origin", "null")])));
+        // a sandboxed mail frame, another page, a missing Origin
+        assert!(refused(&req(Method::POST, "/api/x", &[("origin", "null")])));
+        assert!(refused(&req(Method::GET, "/api/x", &[("origin", "null")])));
+        assert!(refused(&req(Method::POST, "/api/x", &[("origin", "https://evil.example")])));
+        assert!(refused(&req(Method::POST, "/api/x", &[])));
+        assert!(refused(&req(Method::GET, "/api/x", &[("sec-fetch-site", "cross-site")])));
+        assert!(refused(&req(Method::GET, "/api/x", &[("sec-fetch-site", "same-site")])));
+    }
 }

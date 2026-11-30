@@ -27,10 +27,13 @@ as a secure context, so WebCrypto, WebAssembly and workers behave as on
 `index.html` (the single-page app's routes); a missing file is a 404.
 
 HTML answers carry the web app's Content-Security-Policy, adapted to this
-origin (`APP_CSP` in `proxy.rs`): scripts only from the app itself plus
-`'wasm-unsafe-eval'`, no inline scripts, Trusted Types with the web app's
+origin (`app.security.csp` in `src-tauri/tauri.conf.json`, the one source):
+scripts only from the app itself plus `'wasm-unsafe-eval'` and, by its hash,
+the inline theme script of `index.html` (Tauri adds the hash at build time,
+as `spa.go` does on the server), Trusted Types with the web app's
 policy names, `connect-src` limited to the app origin and Tauri's IPC
-endpoint. Cloudflare Turnstile is not allowed (sign-up happens in the
+endpoint. Tauri's own protocol (`http://tauri.localhost`), which serves the
+same files but is never used, sends the same CSP and is never navigated to. Cloudflare Turnstile is not allowed (sign-up happens in the
 browser, see below). No remote script is ever loaded.
 
 ## API proxy
@@ -40,10 +43,16 @@ Every request to `/api/*` on the app origin is answered by Rust
 redirects) to `https://uplance.email/api/*`:
 
 - method, query string and body are passed on unchanged;
+- a request the app's page cannot have sent is refused with 403 first:
+  `Sec-Fetch-Site` other than `same-origin`/`none`, an `Origin` other than
+  the app origin (a sandboxed frame sends `null`), or a non-GET request
+  without `Origin` (fetch and XMLHttpRequest always send it there);
 - of the request headers only `Content-Type`, `Accept`, `Accept-Language`,
   `X-CSRF-Token`, `Range`, `If-None-Match` and `If-Modified-Since` are
-  passed on. `Origin`, `Referer` and the `Sec-Fetch-*` headers are not: the
-  server treats the app like any non-browser client;
+  passed on. `Origin`, `Referer` and the webview's `Sec-Fetch-*` headers are
+  not; the server gets a fixed `Sec-Fetch-Site: same-origin`, so its
+  browser checks (cross-origin protection, Fetch Metadata) see the app's
+  own request;
 - the `User-Agent` is `UplanceMail-Desktop/<version> (<OS>)`;
 - the answer's status, headers and body go back to the page, without
   `Set-Cookie` and without transport headers.
@@ -64,10 +73,12 @@ operating system's credential store via the `keyring` crate:
 | macOS   | Keychain                                |
 | Linux   | Secret Service (GNOME Keyring, KWallet) |
 
-The entry is `cloud.uplance.mail.desktop` / `session-cookies`. It is
-deleted when the user signs out (the web app's `POST /api/auth/logout`) and
-when the server says the session is gone (a 401 `unauthorized` answer
-outside `/api/auth/`, or a 401 on the event stream).
+The entry is `cloud.uplance.mail.desktop` / `session-cookies` (on Windows
+the generic credential `session-cookies.cloud.uplance.mail.desktop`). It is
+deleted when the user signs out (the web app's `POST /api/auth/logout`, also
+when the server cannot be reached), when the server says the session is
+gone (a 401 `unauthorized` answer outside `/api/auth/`, or a 401 on the
+event stream), and by the Windows uninstaller (not when an update runs it).
 
 The keys that decrypt the mailbox are not affected by this: as in the web
 app they live only in the page's memory (and its session storage). After a
@@ -105,7 +116,12 @@ it waits until the user signs in. A 401 wipes the jar and sends
   decrypted by the page with its own keys; nothing new is told to the server.
 - **Tray**: show/hide, check for or install an update, quit. Closing the
   window hides it to the tray (notifications keep working); on Windows the
-  hidden WebView2 is asked to use little memory.
+  hidden WebView2 is asked to use little memory. After 15 minutes in the
+  tray Rust emits `uplance:lock` and the page forgets the mailbox keys
+  (`forgetKeys(false)`, the session stays), as a closed browser tab would;
+  when the window is shown again the unlock dialog asks for the password.
+- **Downloads**: WebView2's SmartScreen check stays on (wry's default
+  browser arguments turn it off; the app passes its own without that).
 - **mailto:** the app registers as a mailto: handler (deep-link plugin; on
   Windows the installer also declares the capability so the app appears
   under Settings, Default apps, where the user picks it). A mailto: link
@@ -175,7 +191,10 @@ so the web app built without the flag is unchanged.
 ## Building
 
 The web source is a snapshot of the main repository's `web/` directory
-(`node scripts/sync-web.mjs <path-to-main-repo>/web`). The contacts and
+(`node scripts/sync-web.mjs <path-to-main-repo>/web`). Only committed files
+are copied: the sync stops on uncommitted or untracked files in the copied
+paths, and `web/SNAPSHOT` records the tag, the commit and the git trees it
+came from. The contacts and
 calendar WebAssembly (`davcore.wasm`) is built from the Go source in `wasm/`
 (`node scripts/build-wasm.mjs`, Go as in `wasm/go.mod`); the sync copies
 that source too. A built copy is committed so the app also builds without
@@ -197,7 +216,10 @@ node scripts/build.mjs      # web app with VITE_DESKTOP=1, then `tauri build`
 - **Linux** (Debian/Ubuntu): `libwebkit2gtk-4.1-dev libappindicator3-dev
   librsvg2-dev patchelf libdbus-1-dev`. Output: `.deb` and `.AppImage`.
 
-Without the updater key `build.mjs` builds without updater artifacts.
+`build.mjs` signs the updater artifacts only when it has the key
+(`TAURI_SIGNING_PRIVATE_KEY`, or the file `~/.uplance/desktop-updater.key`)
+and its password in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; the password is
+never read from a file. Without them it builds without updater artifacts.
 For development: `node scripts/build-web.mjs`, then
 `node node_modules/@tauri-apps/cli/tauri.js dev` (debug build with devtools;
 it serves the same embedded `web/dist`).

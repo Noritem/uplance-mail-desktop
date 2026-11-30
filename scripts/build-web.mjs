@@ -32,7 +32,10 @@ if (!existsSync(join(web, "node_modules"))) {
     console.error("build-web: npm-cli.js not found next to node; install npm or run `npm ci` in web/ yourself");
     process.exit(1);
   }
-  run([candidates[0], "ci", "--no-audit", "--no-fund"]);
+  // --ignore-scripts: no install scripts of dependencies (the release job
+  // later holds the signing key); the build tools' native parts come as
+  // prebuilt optionalDependencies and need none.
+  run([candidates[0], "ci", "--ignore-scripts", "--no-audit", "--no-fund"]);
 }
 run([join(web, "node_modules", "typescript", "bin", "tsc"), "-b"]);
 run([join(web, "node_modules", "vite", "bin", "vite.js"), "build"]);

@@ -1,9 +1,11 @@
 // What only the desktop app (VITE_DESKTOP build) does in the page, started
-// from main.tsx: system notifications for new mail and opening the paths the
-// Rust side asks for (mailto: links, the tray). Loaded as its own chunk,
-// never in the web app.
+// from main.tsx: system notifications for new mail, opening the paths the
+// Rust side asks for (mailto: links, the tray) and locking the mailbox after
+// a while in the tray. Loaded as its own chunk, never in the web app.
 
 import { api, subscribeEvents, type ServerEvent } from "@/api";
+import { getKeyring, requestUnlock } from "@/crypto/keys";
+import { forgetKeys } from "@/crypto/unlock";
 import { invoke, listen } from "./bridge";
 
 type Prefs = { privacy: "full" | "private"; mail: boolean };
@@ -95,7 +97,30 @@ function go(path: string): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** Locked from the tray while this page held keys: ask for them when it is back. */
+let askOnReturn = false;
+
+/**
+ * The window sat hidden in the tray for a while (src-tauri/src/tray.rs):
+ * the keys go, as when a browser tab closes. The session stays, so
+ * notifications go on (without the subject of sealed mail).
+ */
+function lock(): void {
+  if (getKeyring()) askOnReturn = true;
+  void forgetKeys(false);
+}
+
+/** The window is shown again after a lock: the unlock dialog asks for the password. */
+function back(): void {
+  if (!askOnReturn || document.visibilityState !== "visible") return;
+  askOnReturn = false;
+  if (!getKeyring()) void requestUnlock().catch(() => false);
+}
+
 export function startDesktop(): void {
   subscribeEvents(onEvent, ["message.added"]);
   void listen<string>("uplance:open", go);
+  void listen<null>("uplance:lock", lock);
+  document.addEventListener("visibilitychange", back);
+  window.addEventListener("focus", back);
 }

@@ -60,8 +60,10 @@ Maintainers refresh `web/` and `wasm/` from the main repository with:
 node scripts/sync-web.mjs ../mail/web
 ```
 
-It copies both and rebuilds `davcore.wasm` from `wasm/` (needs Go, the
-version in `wasm/go.mod`). The built wasm is committed so the app also
+It copies both (committed files only; it stops on uncommitted or untracked
+files there) and rebuilds `davcore.wasm` from `wasm/` (needs Go, the
+version in `wasm/go.mod`). `web/SNAPSHOT` names the tag, commit and git
+trees the snapshot came from. The built wasm is committed so the app also
 builds without Go; the release workflow always rebuilds it from source. To
 rebuild it yourself: `cd wasm && go test ./... && cd .. && node scripts/build-wasm.mjs`.
 

@@ -11,7 +11,8 @@
     "withGlobalTauri": false,
     "windows": [],
     "security": {
-      "csp": null,
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types uplance-quote uplance-parse uplance-frame uplance-static uplance-script default dompurify; report-uri /api/csp-report",
+      "dangerousDisableAssetCspModification": ["style-src"],
       "capabilities": ["main"]
     }
   },

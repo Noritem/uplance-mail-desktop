@@ -1,11 +1,16 @@
 //! The tray icon: show/hide the window, updates, quit. Closing the window
-//! only hides it (lib.rs), so new-mail notifications keep coming.
+//! only hides it (lib.rs), so new-mail notifications keep coming. After a
+//! while in the tray the page locks the mailbox (`hidden`).
 
 use crate::{show_main, State, MAIN};
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+/// How long the window may sit hidden in the tray before the mailbox locks.
+const LOCK_AFTER: Duration = Duration::from_secs(15 * 60);
 
 /// The tray's update entry: "check" until an update is found, then "install".
 pub struct UpdateItem(pub MenuItem<tauri::Wry>);
@@ -48,9 +53,34 @@ fn toggle_main(app: &AppHandle) {
     if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) {
         let _ = w.hide();
         memory_low(&w, true);
+        hidden(app, true);
     } else {
         show_main(app);
     }
+}
+
+/// The window went to the tray (hidden) or came back. Hidden for LOCK_AFTER,
+/// the page gets `uplance:lock` and forgets the mailbox keys
+/// (web/src/desktop/index.ts: forgetKeys(false)); the session stays, so
+/// notifications go on, and showing the window asks for the password again.
+/// In the browser the keys end with the tab; closing the app's window only
+/// hides it, so this is the stand-in.
+pub fn hidden(app: &AppHandle, hidden: bool) {
+    let n = app.state::<State>().hidden.fetch_add(1, Ordering::SeqCst) + 1;
+    if !hidden {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(LOCK_AFTER).await;
+        // Shown (or hidden again) meanwhile: that event decides.
+        if app.state::<State>().hidden.load(Ordering::SeqCst) != n {
+            return;
+        }
+        if app.get_webview_window(MAIN).is_some_and(|w| !w.is_visible().unwrap_or(true)) {
+            let _ = app.emit_to(MAIN, "uplance:lock", ());
+        }
+    });
 }
 
 /// While hidden in the tray, WebView2 is asked to use as little memory as it

@@ -20,4 +20,10 @@
   DeleteRegKey HKCU "Software\Classes\UplanceMail.mailto"
   DeleteRegKey HKCU "Software\Clients\Mail\Uplance Mail"
   DeleteRegValue HKCU "Software\RegisteredApplications" "Uplance Mail"
+  ; The session cookies (src-tauri/src/jar.rs) in the Credential Manager: the
+  ; keyring crate's generic credential "<user>.<service>". Kept when the
+  ; uninstaller only runs as part of an update.
+  ${If} $UpdateMode <> 1
+    System::Call 'advapi32::CredDeleteW(w "session-cookies.cloud.uplance.mail.desktop", i 1, i 0) i .r0'
+  ${EndIf}
 !macroend

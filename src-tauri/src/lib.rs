@@ -8,7 +8,7 @@ mod sse;
 mod tray;
 mod update;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::webview::NewWindowResponse;
@@ -29,6 +29,9 @@ pub struct State {
     pub sse: sse::Sse,
     /// Set by "Quit" in the tray: closing then really ends the app.
     pub quitting: AtomicBool,
+    /// Counts hide/show of the window, so a lock timer of an earlier hide
+    /// does nothing (tray::hidden).
+    pub hidden: AtomicU64,
 }
 
 /// The app origin as the webview sees it.
@@ -38,6 +41,13 @@ pub fn app_origin() -> &'static str {
     } else {
         "uplance://localhost"
     }
+}
+
+/// Tauri's own protocol (`http://tauri.localhost` on Windows, `tauri://`
+/// elsewhere) serves the same embedded files and counts as a local IPC
+/// origin; the app never uses it, so it is never navigated to.
+fn is_tauri_protocol(u: &url::Url) -> bool {
+    u.scheme() == "tauri" || u.host_str().is_some_and(|h| h.eq_ignore_ascii_case("tauri.localhost"))
 }
 
 fn is_app_url(u: &url::Url) -> bool {
@@ -70,6 +80,7 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.set_focus();
     }
     update::window_hidden(app, false);
+    tray::hidden(app, false);
 }
 
 /// A mailto: link (from the OS or a link in a message): compose in the app.
@@ -91,6 +102,11 @@ fn notify(app: AppHandle, title: String, body: String) {
         .show();
 }
 
+/// The app's config and embedded web app (web/dist).
+fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 pub fn run() {
     let client = reqwest::Client::builder()
         .user_agent(format!("UplanceMail-Desktop/{} ({})", env!("CARGO_PKG_VERSION"), os_name()))
@@ -105,6 +121,7 @@ pub fn run() {
         jar: Arc::new(jar::Jar::load()),
         sse: sse::Sse::default(),
         quitting: AtomicBool::new(false),
+        hidden: AtomicU64::new(0),
     };
 
     let app = tauri::Builder::default()
@@ -154,7 +171,15 @@ pub fn run() {
                 .inner_size(1200.0, 800.0)
                 .min_inner_size(380.0, 520.0)
                 .visible(!in_tray)
+                // wry's default also turns off SmartScreen
+                // (msSmartScreenProtection), which checks downloaded
+                // attachments; keep it on and only drop the mini menu and the
+                // PDF toolbar UI like the default does.
+                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI")
                 .on_navigation(move |u| {
+                    if is_tauri_protocol(u) {
+                        return false;
+                    }
                     if is_app_url(u) || u.scheme() == "about" {
                         return true;
                     }
@@ -198,10 +223,11 @@ pub fn run() {
                         tray::memory_low(&w, true);
                     }
                     update::window_hidden(app, true);
+                    tray::hidden(app, true);
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while building the app");
 
     app.run(|app, event| {
@@ -211,4 +237,56 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tauri_protocol_is_not_the_app() {
+        for s in ["http://tauri.localhost/", "https://tauri.localhost/mail", "tauri://localhost/", "http://TAURI.localhost/"] {
+            let u = url::Url::parse(s).unwrap();
+            assert!(is_tauri_protocol(&u), "{s}");
+            assert!(!is_app_url(&u), "{s}");
+        }
+        let app = url::Url::parse(&format!("{}/mail", app_origin())).unwrap();
+        assert!(!is_tauri_protocol(&app) && is_app_url(&app));
+    }
+
+    /// index.html's inline theme script is allowed by its hash in the CSP
+    /// (tauri.conf.json app.security.csp plus the hashes Tauri adds), and
+    /// the embedded page carries no nonce placeholders (style-src keeps
+    /// 'unsafe-inline' working only without a nonce).
+    #[test]
+    fn csp_allows_the_theme_script() {
+        use base64::Engine;
+        use sha2::Digest;
+        use tauri::utils::assets::{AssetKey, CspHash};
+        let ctx = context();
+        let key = AssetKey::from("index.html");
+        let html = ctx.assets().get(&key).expect("index.html embedded");
+        let html = String::from_utf8_lossy(&html);
+        assert!(!html.contains("__TAURI_"), "nonce placeholder in index.html");
+        let start = html.find("<script>").expect("inline theme script") + "<script>".len();
+        let end = start + html[start..].find("</script>").unwrap();
+        let script = &html[start..end];
+        assert!(script.contains("uplance-theme"));
+        let want = format!(
+            "'sha256-{}'",
+            base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(script.as_bytes()))
+        );
+        let hashes: Vec<String> = ctx
+            .assets()
+            .csp_hashes(&key)
+            .filter_map(|h| match h {
+                CspHash::Script(s) => Some(s.to_string()),
+                _ => None,
+            })
+            .collect();
+        assert!(hashes.contains(&want), "{want} not in {hashes:?}");
+        let csp = ctx.config().app.security.csp.as_ref().expect("csp set").to_string();
+        assert!(csp.contains("script-src 'self' 'wasm-unsafe-eval'"), "{csp}");
+        assert!(csp.contains("connect-src 'self' ipc: http://ipc.localhost"), "{csp}");
+    }
 }
