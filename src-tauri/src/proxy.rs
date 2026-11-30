@@ -109,26 +109,44 @@ fn asset(app: &AppHandle, path: &str) -> Res {
 }
 
 /// What the app's own page cannot have sent: a request another site or a
-/// sandboxed (opaque-origin) frame started. Browsers mark such requests with
-/// Sec-Fetch-Site (WebView2 does not pass it to a custom scheme, WebKit may).
-/// fetch and XMLHttpRequest send Origin with every non-GET request and with
-/// every cross-origin one (`null` from a sandboxed frame), so a request that
-/// can change something must carry the app's Origin, and no request may
-/// carry another.
+/// sandboxed (opaque-origin) frame started.
 fn refused(req: &Request<Vec<u8>>) -> bool {
+    refused_on(req, cfg!(any(windows, target_os = "android")))
+}
+
+/// `webview2`: the page is served as `http://uplance.localhost` (Windows),
+/// and the browser sends Origin and Sec-Fetch-Site as for any http origin
+/// (checked with a probe app): fetch and XMLHttpRequest send Origin with
+/// every non-GET request and every cross-origin one (`null` from a sandboxed
+/// frame), so a request that can change something must carry the app's
+/// Origin, and no request may carry another.
+///
+/// Otherwise WebKit (Linux, macOS) serves the `uplance://` scheme, and it
+/// does not mark the app's own requests that way: 0.1.4 refused every
+/// sign-in on Linux. There only a request that names a web origin other than
+/// the app's is refused. Pages from the web never load in the app (the
+/// navigation hook opens them in the browser), and the sandboxed mail frames
+/// run no scripts, so this is no less than before the check existed.
+fn refused_on(req: &Request<Vec<u8>>, webview2: bool) -> bool {
     let h = req.headers();
-    if let Some(site) = h.get("sec-fetch-site") {
-        if site != "same-origin" && site != "none" {
-            return true;
-        }
-    }
     // The browser's own CSP reports (report-uri) carry Origin: null under
     // the page's no-referrer policy; they change nothing.
     if req.uri().path() == "/api/csp-report" {
         return false;
     }
-    match h.get(header::ORIGIN) {
-        Some(o) => o.as_bytes() != app_origin().as_bytes(),
+    let origin = h.get(header::ORIGIN).map(|o| o.as_bytes());
+    if !webview2 {
+        return origin.is_some_and(|o| {
+            o != app_origin().as_bytes() && (o.starts_with(b"http://") || o.starts_with(b"https://"))
+        });
+    }
+    if let Some(site) = h.get("sec-fetch-site") {
+        if site != "same-origin" && site != "none" {
+            return true;
+        }
+    }
+    match origin {
+        Some(o) => o != app_origin().as_bytes(),
         None => req.method() != Method::GET && req.method() != Method::HEAD,
     }
 }
@@ -234,6 +252,7 @@ mod tests {
     /// app): no Sec-Fetch-*, Origin on non-GET and cross-origin requests.
     #[test]
     fn refuses_what_the_app_cannot_send() {
+        let refused = |r: &Request<Vec<u8>>| refused_on(r, true);
         let me = app_origin();
         assert!(!refused(&req(Method::GET, "/api/me", &[])));
         assert!(!refused(&req(Method::POST, "/api/auth/logout", &[("origin", me)])));
@@ -246,5 +265,25 @@ mod tests {
         assert!(refused(&req(Method::POST, "/api/x", &[])));
         assert!(refused(&req(Method::GET, "/api/x", &[("sec-fetch-site", "cross-site")])));
         assert!(refused(&req(Method::GET, "/api/x", &[("sec-fetch-site", "same-site")])));
+    }
+
+    /// WebKit (Linux, macOS): whatever it sends for the app's own requests
+    /// (no Origin, `null`, its own scheme, any Sec-Fetch-Site) passes; a web
+    /// origin other than the app's does not.
+    #[test]
+    fn webkit_refuses_only_foreign_web_origins() {
+        let refused = |r: &Request<Vec<u8>>| refused_on(r, false);
+        for h in [
+            &[][..],
+            &[("origin", "null")][..],
+            &[("origin", "uplance://localhost")][..],
+            &[("origin", "uplance://localhost"), ("sec-fetch-site", "cross-site")][..],
+            &[("sec-fetch-site", "same-site")][..],
+        ] {
+            assert!(!refused(&req(Method::POST, "/api/auth/login", h)), "{h:?}");
+            assert!(!refused(&req(Method::GET, "/api/me", h)), "{h:?}");
+        }
+        assert!(refused(&req(Method::POST, "/api/x", &[("origin", "https://evil.example")])));
+        assert!(refused(&req(Method::GET, "/api/x", &[("origin", "http://localhost:8080")])));
     }
 }
