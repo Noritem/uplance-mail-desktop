@@ -95,7 +95,7 @@ export function LegalLayout({ page, title, stand, actions, className, children }
         </header>
         <div className="legal-text">{children}</div>
       </article>
-      <LegalLinks />
+      <LegalLinks skipLegal />
     </AuthLayout>
   );
 }

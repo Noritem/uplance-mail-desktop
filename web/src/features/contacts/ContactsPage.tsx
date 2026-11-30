@@ -92,15 +92,20 @@ function Contacts() {
     void backend.duplicates().then(setDups, () => {});
   }, [backend]);
 
+  // Each fresh list (new search, book, group, reload) is a new generation: an
+  // older answer (a slower search, or "more" of the previous query) is dropped.
+  const gen = useRef(0);
   const load = useCallback(async (cursor?: string) => {
+    const mine = cursor ? gen.current : ++gen.current;
     try {
       const page = await backend.list({ q, bookId: bookId || undefined, group: group || undefined, cursor, limit: PAGE });
+      if (mine !== gen.current) return;
       setItems(prev => (cursor && prev ? [...prev, ...page.items] : page.items));
       setNext(page.nextCursor);
       setError(null);
       setLocked(false);
     } catch (e) {
-      fail(e);
+      if (mine === gen.current) fail(e);
     }
   }, [backend, q, bookId, group, fail]);
 
@@ -108,6 +113,9 @@ function Contacts() {
 
   useEffect(() => { void loadBooks(); loadMeta(); }, [loadBooks, loadMeta]);
   useEffect(() => {
+    // The cursor belongs to the previous query: no "more" until the new list is in.
+    gen.current++;
+    setNext(null);
     const timer = setTimeout(() => { void load(); }, q ? 200 : 0);
     return () => clearTimeout(timer);
   }, [load, q]);
@@ -262,7 +270,7 @@ function Contacts() {
               q || group ? <EmptyState icon="search" title={t("contacts.noMatches")}>{t("contacts.nobodyMatches", { q: q || group })}</EmptyState> : (
                 <EmptyState icon="users" title={t("contacts.empty")}
                   actions={<><Button size="sm" variant="primary" icon="plus" onClick={() => setEdit("new")}>{t("contacts.new")}</Button>
-                    <Button size="sm" icon="upload" onClick={() => fileRef.current?.click()}>{t("contacts.importVcard")}</Button></>}>
+                    <Button size="sm" icon="upload" loading={importing} disabled={noWasm} onClick={() => fileRef.current?.click()}>{t("contacts.importVcard")}</Button></>}>
                   {t("contacts.emptyText")}
                 </EmptyState>
               )
@@ -331,11 +339,18 @@ function ContactAvatar({ c, large }: { c: Contact; large?: boolean }) {
   );
 }
 
+/** The largest photo file taken; it is shrunk to 256×256 anyway. */
+const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
+
+/** shrink's answer for an image without pixel dimensions (an SVG without width and height). */
+class NoPixelSize extends Error {}
+
 /** Shrinks an image file to at most 256×256 JPEG (as a data: URL). */
 async function shrink(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    if (!img.naturalWidth || !img.naturalHeight) throw new NoPixelSize();
     const size = 256;
     const side = Math.min(img.naturalWidth, img.naturalHeight);
     const canvas = document.createElement("canvas");
@@ -586,9 +601,15 @@ function ContactDialog({ contact, books, groups, defaultBook, onClose, onSaved, 
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !contact) return;
+    if (file.size > PHOTO_MAX_BYTES) { toast(t("contact.photoTooLarge", { max: 15 }), "error"); return; }
+    // An SVG with a width and height would draw (and run nothing in a canvas),
+    // but a vector image is no photo: refused, as one without a pixel size.
+    if (file.type === "image/svg+xml" || /\.svgz?$/i.test(file.name)) { toast(t("contact.photoNoSize"), "error"); return; }
     setPhotoBusy(true);
     try {
-      const data = await shrink(file).catch(() => { throw new Error(t("contact.photoUnreadable")); });
+      const data = await shrink(file).catch((err: unknown) => {
+        throw new Error(err instanceof NoPixelSize ? t("contact.photoNoSize") : t("contact.photoUnreadable"));
+      });
       setPhoto(await backend.setPhoto(photo ?? contact, data));
       toast(t("contact.photoSaved"));
     } catch (e2) { toast.error(e2); } finally { setPhotoBusy(false); }

@@ -1,3 +1,5 @@
+//lint:file-ignore ST1005 the repeat-rule errors are shown to the user as sentences
+
 package davcore
 
 // iCalendar: expanding recurring events into occurrences for display,

@@ -42,8 +42,6 @@ const TOOLS = new Set(["vite", "rolldown"]);
 /** Shipped files that are not npm packages. Paths are relative to web/. */
 const ASSETS: { name: string; version: string; license: string; url: string; file: string }[] = [
   { name: "Inter (font)", version: "Fontsource 5.3.0", license: "OFL-1.1", url: "https://github.com/rsms/inter", file: "public/fonts/LICENSE.txt" },
-  { name: "Poppins (font)", version: "Fontsource 5.3.0", license: "OFL-1.1", url: "https://github.com/itfoundry/Poppins", file: "public/fonts/LICENSE.txt" },
-  { name: "Space Grotesk (font)", version: "Fontsource 5.3.0", license: "OFL-1.1", url: "https://github.com/floriankarsten/space-grotesk", file: "public/fonts/LICENSE.txt" },
   { name: "JetBrains Mono (font)", version: "Fontsource 5.3.0", license: "OFL-1.1", url: "https://github.com/JetBrains/JetBrainsMono", file: "public/fonts/LICENSE.txt" },
   // src/components/ui/icon-sprite.ts: icons drawn after Lucide.
   { name: "Lucide (icons)", version: "", license: "ISC", url: "https://lucide.dev", file: "scripts/licenses/lucide-LICENSE.txt" },

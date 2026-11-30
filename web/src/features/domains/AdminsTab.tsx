@@ -3,16 +3,19 @@ import { useNavigate } from "react-router";
 import { api, errorMessage, isApiError, useUser, type Page } from "@/api";
 import { useConfirm, useToast } from "@/components/providers";
 import {
-  Alert, Button, EmptyState, Field, Input, Panel, PanelHead, Row, Rows, Spinner,
+  Alert, Button, Divider, EmptyState, Field, Input, Panel, PanelHead, Row, Rows, Spinner,
 } from "@/components/ui";
-import type { Domain, DomainAdmin } from "./types";
+import type { Domain, DomainAdmin, DomainInvite } from "./types";
 import { useT } from "./i18n";
 import { formatDate, useLoad } from "./util";
 
 /**
  * The "Administrators" tab: people besides the owner who manage this
- * domain's mailboxes and aliases. The owner (and server admins) add and
- * remove them; an administrator sees the list and may step down.
+ * domain's mailboxes and aliases. The owner (and server admins) invite and
+ * remove them; nobody becomes an administrator before accepting the
+ * invitation in their own account (DomainInvitesBanner). Pending
+ * invitations are listed apart and can be revoked. An administrator sees
+ * the list of administrators and may step down.
  */
 export function AdminsTab({ domain }: { domain: Domain }) {
   const t = useT();
@@ -22,6 +25,9 @@ export function AdminsTab({ domain }: { domain: Domain }) {
   const me = useUser();
   const canGrant = domain.role !== "admin";
   const { data, error, reload } = useLoad(signal => api.get<Page<DomainAdmin>>(`/api/domains/${domain.id}/admins`, { signal }), [domain.id]);
+  const invites = useLoad(signal => canGrant
+    ? api.get<Page<DomainInvite>>(`/api/domains/${domain.id}/admins/invites`, { signal })
+    : Promise.resolve<Page<DomainInvite>>({ items: [], nextCursor: null }), [domain.id, canGrant]);
   const [email, setEmail] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,15 +37,25 @@ export function AdminsTab({ domain }: { domain: Domain }) {
     setBusy(true);
     setFieldError(null);
     try {
-      const a = await api.post<DomainAdmin>(`/api/domains/${domain.id}/admins`, { email: email.trim() });
-      toast(t("adm.granted", { email: a.email, domain: domain.displayName }));
+      const inv = await api.post<DomainInvite>(`/api/domains/${domain.id}/admins`, { email: email.trim() });
+      toast(t("adm.invited", { email: inv.email, date: formatDate(inv.expiresAt) }));
       setEmail("");
-      void reload();
+      void invites.reload();
     } catch (err) {
       setFieldError(isApiError(err, "validation_failed") ? err.fields.email ?? err.message : errorMessage(err));
     } finally {
       setBusy(false);
     }
+  };
+
+  const revoke = async (inv: DomainInvite) => {
+    const ok = await confirm({ title: t("adm.revokeTitle", { email: inv.email }), body: t("adm.revokeBody"), ok: t("adm.revoke") });
+    if (!ok) return;
+    try {
+      await api.delete(`/api/domains/${domain.id}/admins/invites/${inv.id}`);
+      toast(t("adm.revoked"));
+    } catch (err) { toast.error(err); }
+    void invites.reload();
   };
 
   const remove = async (a: DomainAdmin) => {
@@ -88,12 +104,26 @@ export function AdminsTab({ domain }: { domain: Domain }) {
             ))}
           </Rows>
         )}
+        {canGrant && invites.data && invites.data.items.length > 0 && (
+          <>
+            <Divider>{t("adm.pending")}</Divider>
+            <Rows>
+              {invites.data.items.map(inv => (
+                <Row key={inv.id} icon="clock" title={inv.email}
+                  sub={t("adm.pendingSub", { date: formatDate(inv.expiresAt) })}
+                  actions={<Button square size="sm" icon="x" aria-label={t("adm.revoke")} tooltip={t("adm.revoke")} onClick={() => void revoke(inv)} />}
+                />
+              ))}
+            </Rows>
+          </>
+        )}
+        {canGrant && invites.error && <Alert tone="error">{invites.error}</Alert>}
         {canGrant && (
           <form className="stack" onSubmit={add}>
             <Field label={t("adm.add")} hint={fieldError ?? t("adm.addHint")}>
               <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" required />
             </Field>
-            <div className="btn-row"><Button type="submit" variant="primary" icon="plus" loading={busy} disabled={!email.trim()}>{t("action.add")}</Button></div>
+            <div className="btn-row"><Button type="submit" variant="primary" icon="plus" loading={busy} disabled={!email.trim()}>{t("adm.invite")}</Button></div>
           </form>
         )}
       </div>

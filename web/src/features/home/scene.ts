@@ -348,6 +348,8 @@ export function createScene(o: SceneOptions): HomeScene {
   let w = 1, h = 1, target = 0, progress = 0, time = 0, raf = 0, active = false, last = 0;
   const camPos = new Vector3(), camTarget = new Vector3(), off = new Vector3(), proj = new Vector3();
   let narrowTan = 0; // tan(horizontal half-FOV) when the screen is narrower than tall, else 0
+  let wide = false; // wide and tall enough for the centred hero: its words sit under the scene, the step cards on the left
+  let wideT = -1;
   const labelW: number[] = [];
   let labelTick = 0;
 
@@ -362,6 +364,15 @@ export function createScene(o: SceneOptions): HomeScene {
       const need = MathUtils.lerp(POSES[i][2], POSES[i + 1][2], f) / narrowTan;
       const d = off.length();
       if (need > d) off.multiplyScalar(need / d);
+    }
+    if (wide) {
+      // The overview (p = 0) sits above the centred words; from the first step on it moves right of the cards.
+      const t = MathUtils.clamp(p, 0, 1);
+      if (Math.abs(t - wideT) > 0.002) {
+        wideT = t;
+        camera.setViewOffset(w, h, -w * 0.2 * t, h * 0.2 * (1 - t), w, h);
+        camera.updateProjectionMatrix();
+      }
     }
     fog.density = Math.min(0.022, 0.4 / off.length());
     const overview = Math.max(0, 1 - p);
@@ -458,11 +469,14 @@ export function createScene(o: SceneOptions): HomeScene {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Narrow screens step back (pose); the focus moves up (phones, the text
-    // sits below) or right (desktop, the text is on the left).
+    // Narrow screens step back (pose); the focus moves up (phones and the wide
+    // overview, the text sits below) or right (desktop steps, the cards are on the left).
     narrowTan = camera.aspect < 1.3 ? Math.tan(MathUtils.degToRad(camera.fov / 2)) * camera.aspect : 0;
     labelTick = 0;
+    wide = camera.aspect >= 1 && w >= 960 && h >= 700;
+    wideT = -1; // pose() sets the offset
     if (camera.aspect < 1) camera.setViewOffset(w, h, 0, h * 0.2, w, h);
+    else if (wide) camera.setViewOffset(w, h, 0, h * 0.2, w, h);
     else if (w >= 960) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();

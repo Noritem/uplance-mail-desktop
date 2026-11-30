@@ -36,21 +36,26 @@ function tip({ tooltip, tooltipSide }: Common) {
 }
 
 export type ButtonProps = Common & Omit<ComponentProps<"button">, "children"> & {
-  /** Shows a spinner in place of the icon and ignores clicks, without fading. */
+  /** Shows a spinner in place of the icon and ignores clicks, without fading.
+   *  It also disables the button, so a submit button can't resubmit its form
+   *  (a disabled default button blocks Enter-in-field implicit submission). */
   loading?: boolean;
 };
 
 /** Drop's .btn. Defaults to type="button" so it never submits a form by accident. */
-export function Button({ variant, size, square, block, icon, tooltip, tooltipSide, loading, className, children, type = "button", onClick, ...rest }: ButtonProps) {
+export function Button({ variant, size, square, block, icon, tooltip, tooltipSide, loading, className, children, type = "button", onClick, disabled, style, ...rest }: ButtonProps) {
   const c: Common = { variant, size, square, block, tooltip, tooltipSide };
   return (
     <button
       type={type}
       className={classes(c, className)}
-      aria-busy={loading || undefined}
       onClick={loading ? undefined : onClick}
       {...tip(c)}
       {...rest}
+      disabled={loading || disabled}
+      aria-busy={loading || undefined}
+      // .btn:disabled fades to 0.4; a busy button stays fully visible.
+      style={loading ? { ...style, opacity: 1 } : style}
     >
       {loading ? <Spinner /> : icon && <Icon name={icon} />}
       {children}

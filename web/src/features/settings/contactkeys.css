@@ -11,7 +11,7 @@
 .ck-fp { flex: 1 1 100%; font: 12px/1.5 var(--font-mono); color: var(--fg-soft); overflow-wrap: anywhere; word-break: break-all; }
 .ck-main small { flex: 1 1 100%; }
 .ck-remove, .ck-found .btn { flex: none; }
-.ck-pinned { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 13px; }
+.ck-pinned { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-13); }
 .ck-pinned .i { width: 14px; height: 14px; }
 .ck-armor { font: 12px/1.45 var(--font-mono); min-height: 7rem; resize: vertical; }
 .ck-lookup .inline-form input { min-width: 0; }
@@ -25,5 +25,5 @@
 /* The replace dialog: address, stored and new fingerprint, one per line. */
 .ck-replace { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; min-width: 0; }
 .ck-replace .ck-email { flex: 1 1 100%; }
-.ck-replace .muted { flex: 0 0 auto; font-size: 12px; }
+.ck-replace .muted { flex: 0 0 auto; font-size: var(--fs-12); }
 .ck-replace .ck-fp { flex: 1 1 0; min-width: 0; }

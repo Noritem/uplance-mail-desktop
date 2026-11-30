@@ -2,7 +2,7 @@
 // confirmation links mailed by internal/accounts.
 // Owner: the accounts agent (backend: internal/accounts). Everything in this
 // folder is yours; App.tsx only imports `authRoutes`. Paths: /login, /signup,
-// /forgot, /reset, /verify.
+// /forgot, /reset, /setup (token in the fragment), /verify.
 
 import { useEffect } from "react";
 import { Navigate, type RouteObject } from "react-router";
@@ -10,6 +10,7 @@ import { RequireAnonymous } from "@/api";
 import { ForgotPage } from "./ForgotPage";
 import { LoginPage } from "./LoginPage";
 import { ResetPage } from "./ResetPage";
+import { SetupPage } from "./SetupPage";
 import { SignupPage } from "./SignupPage";
 import { VerifyPage } from "./VerifyPage";
 
@@ -28,6 +29,8 @@ export const authRoutes: RouteObject[] = [
   { path: "/signup", element: import.meta.env.VITE_DESKTOP === "1" ? <SignupInBrowser /> : <RequireAnonymous><SignupPage /></RequireAnonymous> },
   { path: "/forgot", element: <RequireAnonymous><ForgotPage /></RequireAnonymous> },
   { path: "/reset", element: <RequireAnonymous><ResetPage /></RequireAnonymous> },
+  // The setup link of an account someone else made (docs/E2EE.md, "Account creation").
+  { path: "/setup", element: <RequireAnonymous><SetupPage /></RequireAnonymous> },
   // Opened from mail by anyone (forward targets usually have no account here).
   { path: "/verify", element: <VerifyPage /> },
 ];

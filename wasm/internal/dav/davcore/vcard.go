@@ -107,9 +107,7 @@ func CardInfoOf(name string, card vcard.Card) (*CardInfo, error) {
 	seen := map[string]bool{}
 	for _, f := range card[vcard.FieldEmail] {
 		e := strings.ToLower(strings.TrimSpace(f.Value))
-		if strings.HasPrefix(e, "mailto:") {
-			e = strings.TrimPrefix(e, "mailto:")
-		}
+		e = strings.TrimPrefix(e, "mailto:")
 		if !strings.Contains(e, "@") || len(e) > 320 || seen[e] {
 			continue
 		}

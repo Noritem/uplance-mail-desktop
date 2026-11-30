@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { licenses } from "./scripts/licenses.ts";
+import { routesManifest } from "./scripts/routes.ts";
 import { BRAND, DESCRIPTION } from "./src/lib/brand.ts";
 
 /** Fills %BRAND% and %DESCRIPTION% in index.html from src/lib. */
@@ -21,7 +22,9 @@ const lic = licenses();
 // The SPA is served by the Go server from web/dist at "/". In development
 // Vite serves it and passes /api through to the Go server's dev HTTP port.
 export default defineConfig({
-  plugins: [react(), brandHtml(), ...lic.main],
+  // routesManifest: spa-routes.json, the route patterns the Go server
+  // answers 404 outside of (scripts/routes.ts).
+  plugins: [react(), brandHtml(), routesManifest(), ...lic.main],
   worker: { plugins: lic.worker },
   base: "/",
   resolve: {

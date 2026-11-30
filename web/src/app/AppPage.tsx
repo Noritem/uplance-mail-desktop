@@ -13,6 +13,7 @@
 // edit AppSidebar rather than building a second menu.
 
 import { createContext, useCallback, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { useSession } from "@/api";
 import { SeasonDecor } from "@/components/effects";
@@ -21,6 +22,7 @@ import type { IconAlias, IconName } from "@/components/ui";
 import { AccountNumberNotice } from "@/features/auth/AccountNumberNotice";
 import { RecoveryBanner } from "@/features/keys/RecoveryBanner";
 import { NoticesBanner } from "@/features/notices/NoticesBanner";
+import { DomainInvitesBanner } from "@/features/domains/DomainInvitesBanner";
 import { TermsNotice } from "@/features/legal/TermsNotice";
 import type { Mailbox } from "@/features/mail/types";
 import { useT } from "@/i18n";
@@ -67,9 +69,21 @@ export function AppPage({ title, layout = "column", mailNav, children }: {
   useEffect(() => setOpen(false), [pathname, search]);
 
   const close = useCallback(() => {
-    setOpen(false);
+    // The menu button lives in the main column, inert while the drawer is
+    // open: commit the close first, then it can take focus again.
+    flushSync(() => setOpen(false));
     document.getElementById(MENU_BUTTON_ID)?.focus();
   }, []);
+  // The drawer exists up to 900px only: wider, it is the plain sidebar and
+  // must not leave the main column inert.
+  useEffect(() => {
+    if (!open) return;
+    const wide = window.matchMedia("(min-width: 901px)");
+    const onChange = () => { if (wide.matches) setOpen(false); };
+    onChange();
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     document.querySelector<HTMLElement>("#app-sidebar .sb-close")?.focus();
@@ -87,7 +101,8 @@ export function AppPage({ title, layout = "column", mailNav, children }: {
         <a className="skip-link" href="#main" onClick={skipToMain}>{t("nav.skip")}</a>
         <AppSidebar id="app-sidebar" mailNav={mailNav} onClose={close} />
         {open && <div className="app-scrim" aria-hidden="true" onClick={close} />}
-        <div className="main-wrap">
+        {/* While the drawer is open, the page behind it can't be focused or read out. */}
+        <div className="main-wrap" inert={open || undefined}>
           <main id="main" tabIndex={-1} className={cx("main", `main-${layout}`)}>
             {layout === "column" ? (
               <>
@@ -101,6 +116,7 @@ export function AppPage({ title, layout = "column", mailNav, children }: {
         <AccountNumberNotice />
         <RecoveryBanner />
         <NoticesBanner />
+        <DomainInvitesBanner />
         <TermsNotice />
       </div>
     </Drawer.Provider>

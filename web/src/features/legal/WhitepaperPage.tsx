@@ -7,9 +7,9 @@ import { SecurityContact, useTransparency } from "./TransparencyPage";
 import type { LegalInfo, TransparencyInfo } from "./types";
 import "./whitepaper.css";
 
-const STAND = { de: "Stand: November 2026 · v1.9.6", en: "Last updated: November 2026 · v1.9.6" };
+const STAND = { de: "Stand: November 2026 · v1.10.4", en: "Last updated: November 2026 · v1.10.4" };
 
-// Whitepaper: Daten & Sicherheit. Every sentence must match what v1.9.6 does
+// Whitepaper: Daten & Sicherheit. Every sentence must match what v1.10.4 does
 // live; anything not released goes to section 10 (Roadmap), never elsewhere.
 // Change this page together with the code. Sources per section:
 //
@@ -334,12 +334,12 @@ function Paper({ lang, info, tr }: { lang: Lang; info: LegalInfo; tr: Transparen
           <><b>PGP/MIME.</b> When every recipient has a key, your browser signs and encrypts the message including the subject (protected headers) and attachments; the attachments never reach the server unencrypted. When a key is missing, you choose before sending: protect with a password, send normally or remove the recipient. Nothing is downgraded without your choice.</>,
         )}</li>
         <li>{L(
-          <><b>Passwortgeschützte Nachrichten.</b> Dein Browser verschlüsselt die Nachricht mit einem Passwort (mindestens 10 Zeichen), das du dem Empfänger auf anderem Weg mitteilst. Der Empfänger bekommt einen Link, entschlüsselt im Browser und kann einmal verschlüsselt antworten. Die Nachricht läuft nach höchstens 28 Tagen ab, und nach wenigen falschen Versuchen (Standard: 5) ist der Link gesperrt.</>,
-          <><b>Password-protected messages.</b> Your browser encrypts the message with a password (at least 10 characters) that you give the recipient another way. The recipient gets a link, decrypts in the browser and can reply once, encrypted. The message expires after 28 days at most, and after a few wrong attempts (default: 5) the link is locked.</>,
+          <><b>Passwortgeschützte Nachrichten.</b> Dein Browser verschlüsselt die Nachricht mit einem Passwort, das du dem Empfänger auf anderem Weg mitteilst. Der Empfänger bekommt einen Link, entschlüsselt im Browser und kann einmal verschlüsselt antworten. Das Passwort braucht mindestens 10 Zeichen und nach einer groben Schätzung etwa 50 Bit Stärke (Wiederholungen und Folgen wie „aaa“ oder „123“ zählen kaum); schwächere nimmt die App nicht an. Die Nachricht läuft nach höchstens 28 Tagen ab, und nach wenigen falschen Versuchen (Standard: 5) ist der Link gesperrt.</>,
+          <><b>Password-protected messages.</b> Your browser encrypts the message with a password that you give the recipient another way. The recipient gets a link, decrypts in the browser and can reply once, encrypted. The password needs at least 10 characters and about 50 bits of strength by a rough estimate (repeats and runs such as “aaa” or “123” count for little); the app does not accept weaker ones. The message expires after 28 days at most, and after a few wrong attempts (default: 5) the link is locked.</>,
         )}</li>
         <li>{L(
-          <><b>Autocrypt und WKD.</b> Deine ausgehenden E-Mails tragen deinen öffentlichen Schlüssel im Autocrypt-Kopfeintrag, und andere Anbieter finden ihn per WKD. Beides kannst du abschalten. Der Schlüssel trägt deine Anmeldeadresse und ihre gekoppelte Adresse (name@uplance.cloud und name@uplance.email) als Benutzer-IDs; die zweite leitet dein Browser selbst aus dem Schlüssel ab und fügt sie mit deinem privaten Schlüssel hinzu. Der Server prüft die Unterschrift und dass sich sonst nichts am Schlüssel ändert, auch nicht Ablaufdatum, Verwendungszweck oder Algorithmen. Weitere Adressen, Identitäten auf eigenen Domains und versteckte Adressen kommen nie in den Schlüssel, damit sie nicht über denselben Fingerabdruck mit deinem Konto verknüpft werden. Veröffentlicht wird je Adresse nur ihre eigene Benutzer-ID.</>,
-          <><b>Autocrypt and WKD.</b> Your outgoing mail carries your public key in an Autocrypt header, and other providers find it via WKD. You can turn both off. The key carries your sign-up address and its paired address (name@uplance.cloud and name@uplance.email) as user IDs; your browser derives the second one from the key itself and adds it with your private key. The server checks the signature and that nothing else about the key changes, including its expiry, usage flags and algorithms. Other addresses, identities on your own domains and hide-my-email aliases never go into the key, so the same fingerprint does not link them to your account. Each address is published with its own user ID only.</>,
+          <><b>Autocrypt und WKD.</b> Deine ausgehenden E-Mails tragen deinen öffentlichen Schlüssel im Autocrypt-Kopfeintrag, und andere Anbieter finden ihn per WKD. Beides kannst du abschalten. Der Schlüssel trägt deine Anmeldeadresse als Benutzer-ID. Liegt deine Adresse auf uplance.cloud oder uplance.email, trägt er auch die gekoppelte Adresse (name@uplance.cloud und name@uplance.email); dein Browser fügt sie mit deinem privaten Schlüssel hinzu, wenn du dein Postfach das nächste Mal in der Web-App entsperrst. Der Server prüft die Unterschrift und dass sich sonst nichts am Schlüssel ändert, auch nicht Ablaufdatum, Verwendungszweck oder Algorithmen. Weitere Adressen, Identitäten auf eigenen Domains und versteckte Adressen kommen nie in den Schlüssel, damit sie nicht über denselben Fingerabdruck mit deinem Konto verknüpft werden. Veröffentlicht wird je Adresse nur ihre eigene Benutzer-ID.</>,
+          <><b>Autocrypt and WKD.</b> Your outgoing mail carries your public key in an Autocrypt header, and other providers find it via WKD. You can turn both off. The key carries your sign-up address as a user ID. If your address is on uplance.cloud or uplance.email, the key also carries the paired address (name@uplance.cloud and name@uplance.email); your browser adds it with your private key the next time you unlock your mailbox in the web app. The server checks the signature and that nothing else about the key changes, including its expiry, usage flags and algorithms. Other addresses, identities on your own domains and hide-my-email aliases never go into the key, so the same fingerprint does not link them to your account. Each address is published with its own user ID only.</>,
         )}</li>
         <li>{L(
           <><b>Von versteckten Adressen</b> wird nicht signiert und nicht an deinen eigenen Schlüssel verschlüsselt, damit nichts in der Nachricht die Adresse mit deinem Konto verknüpft.</>,
@@ -770,8 +770,8 @@ function Paper({ lang, info, tr }: { lang: Lang; info: LegalInfo; tr: Transparen
           <><b>Orders from authorities.</b> Stored sealed mail we could only hand over encrypted, and we have no IP addresses. What the server processes in plaintext – unencrypted incoming mail, normal sends, mail app sessions – could, however, be covered by an order for the future. What we receive is in the <PageLink to="/transparency">transparency report</PageLink>.</>,
         )}</li>
         <li>{L(
-          <><b>Konten ohne Schlüssel.</b> Ein Konto bekommt seinen Schlüssel bei der Registrierung oder bei der ersten vollständigen Anmeldung in der Web-App. Ein älteres Konto, das sich bisher nur mit Mail-Apps angemeldet hat, bleibt bis dahin unversiegelt.</>,
-          <><b>Accounts without a key.</b> An account gets its key at sign-up or at its first complete sign-in to the web app. An older account that has so far only signed in with mail apps stays unsealed until then.</>,
+          <><b>Konten ohne Schlüssel.</b> Ein Konto bekommt seinen Schlüssel bei der Registrierung oder bei der ersten vollständigen Anmeldung in der Web-App. Bis dahin werden eingehende E-Mails unversiegelt gespeichert: bei Postfächern, die unser Team oder die Verwaltung einer Domain angelegt hat, und bei älteren Konten, die sich bisher nur mit Mail-Apps angemeldet haben.</>,
+          <><b>Accounts without a key.</b> An account gets its key at sign-up or at its first complete sign-in to the web app. Until then incoming mail is stored unsealed: for mailboxes created by our team or by whoever administers a domain, and for older accounts that have so far only signed in with mail apps.</>,
         )}</li>
         <li>{L(
           <><b>Unversiegelte Bereiche.</b> {sealedDav ? "Einstellungen" : "Kontakte, Kalender, Einstellungen"} (auch Signaturen und Filterregeln), Support-Anfragen und die Buchhaltung des Betreibers sind heute lesbar gespeichert{ram ? ", auf dem verschlüsselten Datenträger" : ""}. Versteckte Adressen kann der Betreiber technisch deinem Konto zuordnen.</>,
@@ -839,8 +839,8 @@ function Paper({ lang, info, tr }: { lang: Lang; info: LegalInfo; tr: Transparen
       )}</p>
 
       <p className="legal-note">{L(
-        "Dieses Whitepaper beschreibt v1.9.6, Stand November 2026. Ändert sich etwas, passen wir es an. Für die Verarbeitung personenbezogener Daten ist die Datenschutzerklärung maßgeblich.",
-        "This whitepaper describes v1.9.6, as of November 2026. When something changes, we update it. For the processing of personal data, the privacy policy is authoritative.",
+        "Dieses Whitepaper beschreibt v1.10.4, Stand November 2026. Ändert sich etwas, passen wir es an. Für die Verarbeitung personenbezogener Daten ist die Datenschutzerklärung maßgeblich.",
+        "This whitepaper describes v1.10.4, as of November 2026. When something changes, we update it. For the processing of personal data, the privacy policy is authoritative.",
       )}</p>
     </>
   );

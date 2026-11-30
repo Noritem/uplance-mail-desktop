@@ -7,7 +7,9 @@ import {
   Section, Select, Spinner, Status, Switch, Tabs,
 } from "@/components/ui";
 import { AccountNumberSecret } from "@/features/auth/AccountNumberSecret";
+import { t as tAuth } from "@/features/auth/i18n";
 import { NewPasswordField } from "@/features/auth/PasswordStrength";
+import { SetupLinkShown } from "@/features/auth/SetupLink";
 import { formatBytes, formatDate, useLoad } from "@/features/domains/util";
 import { checkPassword } from "@/lib/passwordPolicy";
 import { AdminFrame } from "./AdminFrame";
@@ -39,6 +41,8 @@ export function UserPage() {
   const tfa = useUserTwoFactor(Number(id));
   const billing = useUserBilling(Number(id));
   const [dialog, setDialog] = useState<"edit" | "password" | "suspend" | null>(null);
+  // A new setup link (an account still without a password), shown once.
+  const [setupUrl, setSetupUrl] = useState<string | null>(null);
   const tn = useNoticeT();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "activity" ? "activity" : "overview";
@@ -60,6 +64,14 @@ export function UserPage() {
     sending: can("admin") && (above || (self && can("owner"))) && (!u?.staffRole || can("owner")),
     // Taking an address off the account's suppression list.
     suppressions: can("admin") && (above || (self && can("owner"))),
+    // A new setup link for an account that has no password yet.
+    setupLink: can("admin") && above && !!u?.setupPending,
+  };
+  const newSetupLink = async () => {
+    try {
+      const r = await api.post<{ setupUrl: string }>(`/api/admin/users/${id}/setup-link`);
+      setSetupUrl(r.setupUrl);
+    } catch (e) { toast.error(e); }
   };
 
   const patch = async (body: object, done: string) => {
@@ -79,9 +91,10 @@ export function UserPage() {
   };
 
   return (
-    <AdminFrame title={u?.email ?? t("user.title")} text={u && <>{u.displayName || t("user.noName")} · <Status tone={u.status === "active" ? "ok" : "danger"}>{u.status === "active" ? t("users.active") : u.status === "suspended" ? t("users.suspended") : u.status}</Status>{u.staffRole && <> · <RoleChip role={u.staffRole} /></>}</>}
-      actions={u && (may.edit || may.password) && <>
+    <AdminFrame title={u?.email ?? t("user.title")} text={u && <>{u.displayName || t("user.noName")} · <Status tone={u.status === "active" ? "ok" : "danger"}>{u.status === "active" ? t("users.active") : u.status === "suspended" ? t("users.suspended") : u.status}</Status>{u.staffRole && <> · <RoleChip role={u.staffRole} /></>}{u.setupPending && <> · <Status tone="warn">{tAuth("setupLink.pending")}</Status></>}</>}
+      actions={u && (may.edit || may.password || may.setupLink) && <>
         {may.edit && <Button icon="edit" onClick={() => setDialog("edit")}>{t("action.edit")}</Button>}
+        {may.setupLink && <Button icon="link" onClick={() => void newSetupLink()}>{tAuth("setupLink.newLink")}</Button>}
         {may.password && <Button icon="key" onClick={() => setDialog("password")}>{t("field.password")}</Button>}
       </>}>
       {error && <Alert tone="error">{error}</Alert>}
@@ -169,6 +182,11 @@ export function UserPage() {
           {dialog === "edit" && <EditDialog u={u} managed={!!billing.data?.managed} onClose={() => setDialog(null)}
             onDone={() => { setDialog(null); void reload(); void billing.reload(); }} />}
           {dialog === "password" && <PasswordDialog u={u} onClose={() => setDialog(null)} />}
+          {setupUrl && (
+            <Dialog open onClose={() => setSetupUrl(null)} title={tAuth("setupLink.newLink")}>
+              <SetupLinkShown url={setupUrl} email={u.email} onDone={() => setSetupUrl(null)} />
+            </Dialog>
+          )}
         </>
       )}
     </AdminFrame>

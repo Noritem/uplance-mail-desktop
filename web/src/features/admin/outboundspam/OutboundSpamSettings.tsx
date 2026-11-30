@@ -72,6 +72,7 @@ export function OutboundSpamSettings() {
         <Switch label={t("set.rejectDsn")} description={t("set.rejectDsnText")} checked={s.rejectDsn} onChange={e => set({ rejectDsn: e.target.checked })} />
         <div className="dm-num-row">
           <Num label={t("set.consentHours")} value={s.consentHours} onChange={n => set({ consentHours: n })} error={fields.consentHours} hint={t("set.consentHoursHint")} />
+          <Num label={t("set.heldMaxDays")} value={s.heldMaxDays} onChange={n => set({ heldMaxDays: n })} error={fields.heldMaxDays} hint={t("set.heldMaxDaysHint")} />
         </div>
       </Section>
 

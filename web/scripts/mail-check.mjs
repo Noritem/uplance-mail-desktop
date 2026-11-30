@@ -10,9 +10,11 @@ import { JSDOM } from "jsdom";
 import createDOMPurify from "dompurify";
 import PostalMime from "postal-mime";
 import { buildMime, buildMimeBytes, encodeWords, quotedPrintable } from "../src/crypto/mime.ts";
-import { cleanCss, flattenDeepHtml, MAX_HTML_DEPTH, sanitizeMailHtml, sanitizeQuoteHtml, stripTracking, withRemoteImages } from "../src/crypto/sanitize.ts";
+import { cleanCss, flattenDeepHtml, MAX_HTML_DEPTH, quoteCss, roughText, sanitizeMailHtml, SanitizeTimeout, sanitizeQuoteHtml, stripTracking, withRemoteImages } from "../src/crypto/sanitize.ts";
+import { linkLabel, stripBidi, stripBidiOverrides } from "../src/features/mail/linklabel.ts";
 import { readFileSync } from "node:fs";
 import { blobType } from "../src/features/mail/attachtype.ts";
+import { declaredWidth, fitCss, MIN_FIT_SCALE } from "../src/features/mail/fitwidth.ts";
 import { fromLocalInput, laterPresets, laterProblem, toLocalInput } from "../src/features/mail/later.ts";
 import { composeHref, parsePrefill } from "../src/features/mail/prefill.ts";
 import { firstInternational, isInternational } from "../src/features/mail/eai.ts";
@@ -198,6 +200,38 @@ await check("sanitize: the message frame's own CSP allows data: images only", ()
   assert.ok(head.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">`), head);
 });
 
+await check("frame: fixed-width mail is zoomed to fit, fluid and responsive mail is not", () => {
+  // A table in a cell keeps its width; a top-level table, cells and images shrink.
+  assert.equal(declaredWidth(`<table width="100%"><tr><td align="center"><table width="560"><tr><td width="280">a</td></tr></table></td></tr></table>`), 560);
+  assert.equal(declaredWidth(`<table width="560"><tr><td width="280">a</td></tr></table>`), 0);
+  assert.equal(declaredWidth(`<table><tr><td>a</td></tr></table><table width="600"><tr><td>b</td></tr></table>`), 0);
+  assert.equal(declaredWidth(`<div style="width: 600px">a</div><img width="900" src="data:,">`), 600);
+  assert.equal(declaredWidth(`<table><tr><td style="min-width:640px;width:100%">a</td></tr></table>`), 640);
+  assert.equal(declaredWidth(`<style>.wrap{width:620px}</style><div class="wrap">a</div>`), 620);
+  // Fluid (percent width or max-width) and plain text: nothing to fit.
+  assert.equal(declaredWidth(`<table width="600" style="width:100%;max-width:600px"><tr><td>a</td></tr></table>`), 0);
+  assert.equal(declaredWidth(`<table width="100%"><tr><td>a</td></tr></table><p>hi</p>`), 0);
+  assert.equal(fitCss(`<p>hello</p>`), "");
+  // A mail with its own width media queries adapts itself.
+  assert.equal(declaredWidth(`<style>@media only screen and (max-width:600px){.w{width:100%!important}}</style><div style="width:600px"></div>`), 0);
+  assert.equal(declaredWidth(`<style>@media (prefers-color-scheme: dark){p{color:#fff}}</style><div style="width:600px"></div>`), 600);
+  assert.equal(declaredWidth(`<div style="width:99999px">a</div>`), 1600);
+  // Every frame width below what the mail needs gets a zoom that fits it, down to the floor.
+  const css = fitCss(`<div style="width:560px"></div>`);
+  const need = 560 + 32 + 16;
+  const rules = [...css.matchAll(/max-width:(\d+)px\){:root{zoom:([\d.]+)}/g)].map(m => [Number(m[1]), Number(m[2])]);
+  assert.ok(rules.length > 10 && !/[<>"']/.test(css), css);
+  for (let v = 300; v < need; v++) {
+    const active = rules.filter(([x]) => v <= x).pop();
+    assert.ok(active, `no rule at ${v}`);
+    const [, zoom] = active;
+    assert.ok(zoom >= MIN_FIT_SCALE && zoom < 1, `zoom ${zoom} at ${v}`);
+    if (zoom > MIN_FIT_SCALE) assert.ok(need * zoom <= v, `overflow at ${v}: ${need * zoom}`);
+    if (v > need * MIN_FIT_SCALE + 8) assert.ok(need * zoom > v - 9, `zoomed too far at ${v}: ${need * zoom}`);
+  }
+  assert.ok(!rules.some(([x]) => x >= need), "a frame that is wide enough is left alone");
+});
+
 await check("sanitize: 300 images stay quick and index at most 500 URLs", () => {
   const many = Array.from({ length: 700 }, (_, i) => `<img src="https://images.test/${i}.png">`).join("");
   const t0 = performance.now();
@@ -324,6 +358,112 @@ await check("sanitize: HTML nested 50,000 deep is flattened beyond 100 levels, q
   const f = flattenDeepHtml(mixed);
   assert.ok(f.includes("x<img src=x>") && f.endsWith("<p>after</p>") && !f.includes("<style>"), f.slice(-200));
   assert.ok(sanitizeQuoteHtml(("<div>").repeat(5000) + "q" + "</div>".repeat(5000), {}, purify).includes("q"));
+});
+
+// The audit's freezes: crafted mail that made these functions quadratic
+// (18 s for 240 kB of "<a '" behind 101 divs, 77 s for one long CSS word).
+// Each must take well under a second on 2 MB.
+await check("sanitize: crafted HTML and CSS take linear time (no frozen tab)", () => {
+  const MB2 = 2 << 20;
+  const fill = (unit, prefix = "") => prefix + unit.repeat(Math.floor((MB2 - prefix.length) / unit.length));
+  const deep = "<div>".repeat(101);
+  const cases = [
+    ["flatten: unclosed quotes", () => flattenDeepHtml(fill("<a '", deep))],
+    ["flatten: unclosed attribute value", () => flattenDeepHtml(fill('<a b="', deep))],
+    ["flatten: raw-text elements", () => flattenDeepHtml(fill("<style>x</style>", deep))],
+    ["flatten: raw-text element never closed", () => flattenDeepHtml(fill("<title>", deep))],
+    ["flatten: comments", () => flattenDeepHtml(fill("<!--", deep))],
+    ["cleanCss: @font-face{", () => cleanCss(fill("@font-face{"), true)],
+    ["cleanCss: url(", () => cleanCss(fill("url("), true)],
+    ["cleanCss: /*", () => cleanCss(fill("/*"), true)],
+    ["cleanCss: one long word", () => cleanCss(fill("a"), true)],
+    ["cleanCss: long word in an attribute", () => cleanCss(fill("a"), false)],
+    ["quoteCss: /*", () => quoteCss(fill("/*"))],
+    ["roughText: <head ", () => roughText(fill("<head "))],
+    ["roughText: <", () => roughText(fill("<"))],
+    ["roughText: <br", () => roughText(fill("<br"))],
+    ["roughText: spaces", () => roughText(fill(" "))],
+  ];
+  for (const [name, fn] of cases) {
+    const t0 = performance.now();
+    fn();
+    const ms = performance.now() - t0;
+    assert.ok(ms < 1000, `${name}: ${ms.toFixed(0)} ms`);
+  }
+});
+
+await check("sanitize: the linear rewrites keep the old results", () => {
+  // flattenDeepHtml: tags in quoted values and raw text are not tags; a tag
+  // that never ends takes the rest of the document (as in the browser).
+  const deep = "<div>".repeat(MAX_HTML_DEPTH);
+  assert.equal(flattenDeepHtml(deep + '<b title="a > <i>">x</b><style>p>a{}</STYLE><i>y</i>'), deep + "xy");
+  assert.equal(flattenDeepHtml(deep + "<b>x</b><i title='a"), deep + "x<i title='a");
+  // A quote inside an unquoted value is a character (it used to hide the tags after it).
+  assert.equal(flattenDeepHtml(deep + "<b alt=it's>x</b>"), deep + "x");
+  // <div/> opens a div that stays open (only void elements close themselves).
+  assert.equal(flattenDeepHtml("<div/>".repeat(300) + "<br/>t"), "<div/>".repeat(MAX_HTML_DEPTH) + "<br/>t");
+  // cleanCss and quoteCss: comments, @font-face, url() and every loading function.
+  assert.equal(cleanCss("a{b:URL ( x );c:-webkit-Image-Set(y)} /* z */ @Font-Face {src:q} d{e:f}", true), "a{b:none; c:x-blocked(y)}   d{e:f}");
+  assert.equal(cleanCss("color:red; background: xurl(a) url(b", false), "color:red; background: xnone x-blocked(b");
+  assert.equal(cleanCss("a{b:c} /* open", true), "a{b:c} /* open");
+  assert.equal(quoteCss("color:/* x */red;margin:0"), "color: red; margin: 0");
+  // roughText: head, style and script go, block ends become line breaks.
+  assert.equal(roughText("<HEAD><title>t</title></head ><p>a &amp; b</p>  \n<br/>c<style>x</STYLE>&lt;d&gt;<header>e</header>"), "a & b\n\nc <d>e");
+  assert.equal(roughText("a <b"), "a <b");
+});
+
+await check("sanitize: past its time budget sanitizing stops (the reader shows text)", () => {
+  const big = "<p style='color:red'>x</p>".repeat(20000);
+  assert.throws(() => sanitizeMailHtml(big, { budgetMs: 1 }, purify), SanitizeTimeout);
+  // The instance still works afterwards, its hooks gone.
+  const r = sanitizeMailHtml("<p onclick=x>hi<img src=https://a.test/x.png></p>", {}, purify);
+  assert.equal(r.html, '<p>hi<img data-remote="0"></p>');
+  assert.equal(purify.sanitize("<p style='background:url(x)'>a</p>"), "<p style=\"background:url(x)\">a</p>");
+  assert.ok(sanitizeMailHtml("<p>ok</p>", { budgetMs: 60000 }, purify).html === "<p>ok</p>");
+  const reader = readFileSync(new URL("../src/features/mail/clientmsg.ts", import.meta.url), "utf8");
+  assert.ok(/budgetMs: full \? undefined : SANITIZE_BUDGET_MS/.test(reader) && /instanceof SanitizeTimeout\) return simplifiedView\(d, c, "slow"\)/.test(reader));
+});
+
+await check("sanitize: quoting and the protected message page have a time budget too (text instead)", () => {
+  const big = "<p style='color:red'>x</p>".repeat(20000);
+  assert.throws(() => sanitizeQuoteHtml(big, { budgetMs: 1 }, purify), SanitizeTimeout);
+  // The instance still works afterwards, its hooks gone; within the budget nothing changes.
+  assert.equal(sanitizeQuoteHtml("<p class=x onclick=y>hi</p>", {}, purify), "<p>hi</p>");
+  assert.equal(sanitizeQuoteHtml("<p class=x onclick=y>hi</p>", { budgetMs: 60000 }, purify), "<p>hi</p>");
+  assert.equal(purify.sanitize("<p class=x>a</p>"), "<p class=\"x\">a</p>");
+  const compose = readFileSync(new URL("../src/features/mail/composeInit.ts", import.meta.url), "utf8");
+  assert.ok(/sanitizeQuoteHtml\(html, \{ budgetMs: SANITIZE_BUDGET_MS \}\)/.test(compose) && /instanceof SanitizeTimeout\) return textToHtml\(/.test(compose));
+  const secure = readFileSync(new URL("../src/features/secure/SecurePage.tsx", import.meta.url), "utf8");
+  assert.ok(/budgetMs: SANITIZE_BUDGET_MS/.test(secure) && /instanceof SanitizeTimeout\)\) throw e/.test(secure) && /simplified: true/.test(secure));
+});
+
+await check("reader: link texts and file names without bidi controls; look-alike hosts named", () => {
+  assert.equal(stripBidi("invoice‮gpj.exe⁦x⁩‏؜"), "invoicegpj.exex");
+  const label = u => linkLabel(u, new URL(u).href);
+  assert.equal(label("https://example.com/a?b#c"), "https://example.com/a?b#c");
+  assert.equal(label("https://Example.COM:8080/x"), "https://Example.COM:8080/x");
+  assert.equal(label("https://аpple.com/login"), "https://аpple.com/login (xn--pple-43d.com)");
+  assert.equal(label("https://apple.com@evil.test/"), "https://apple.com@evil.test/ (evil.test)");
+  assert.equal(label("https://x.test/‮gpj.exe"), "https://x.test/gpj.exe");
+  const reader = readFileSync(new URL("../src/features/mail/Reader.tsx", import.meta.url), "utf8");
+  assert.ok(!reader.includes("message/rfc822"), "the .eml blob downloads as application/octet-stream");
+  assert.ok(reader.includes("stripBidi(a.filename"));
+});
+
+await check("reader and list: plain text, subjects, previews and names without bidi overrides; RTL text kept", () => {
+  assert.equal(stripBidiOverrides("https://pay‮gnp.evil.example/‬invoice"), "https://paygnp.evil.example/invoice");
+  assert.equal(stripBidiOverrides("a‪b‫c‭d⁦e⁧f⁨g⁩h"), "abcdefgh");
+  // Arabic and Hebrew need no control to show; the marks LRM, RLM, ALM stay.
+  const rtl = "مرحبا שלום 123 ‎‏؜";
+  assert.equal(stripBidiOverrides(rtl), rtl);
+  const src = f => readFileSync(new URL(`../src/features/mail/${f}`, import.meta.url), "utf8");
+  assert.ok(/const text = stripBidiOverrides\(raw\)/.test(src("LinkedText.tsx")), "plain-text bodies");
+  const list = src("MessageList.tsx");
+  assert.ok(list.includes("stripBidiOverrides(m.preview)") && list.includes("stripBidiOverrides(m.subject)"), "list preview and subject");
+  const reader = src("Reader.tsx");
+  assert.ok(reader.includes("stripBidiOverrides(detail.subject)") && reader.includes("stripBidiOverrides(m.preview)"), "reader subject and preview");
+  const util = src("util.ts");
+  assert.ok(/addressName[\s\S]*?stripBidiOverrides\(a\.name/.test(util) && /formatAddress[\s\S]*?stripBidiOverrides\(a\.name/.test(util), "display names");
 });
 
 // The quote profile: HTML that lands in the app's own document (the reply

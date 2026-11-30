@@ -24,6 +24,8 @@ const en = {
   "s.attachments": "Attachments",
   "s.download": "Download {name}",
   "s.noText": "(no text)",
+  "s.simplified": "Complex message – simplified view",
+  "s.simplifiedText": "Formatting and images are left out so the page stays responsive. Images are listed with the attachments.",
   "s.reply": "Reply encrypted",
   "s.replyText": "You can reply once. Your reply is encrypted in your browser to the sender's key.",
   "s.replyLabel": "Your reply",
@@ -31,7 +33,9 @@ const en = {
   "s.replySent": "Your reply was sent encrypted.",
   "s.replyDone": "You have already replied to this message.",
   "s.replyEmpty": "Write something first.",
+  "s.replyBusy": "The server is busy right now. Your reply was not sent. Try again in a few seconds.",
   "s.close": "Close",
+  "s.loadFailed": "The message could not be loaded.",
 } as const;
 
 const de: Translation<typeof en> = {
@@ -56,6 +60,8 @@ const de: Translation<typeof en> = {
   "s.attachments": "Anhänge",
   "s.download": "{name} herunterladen",
   "s.noText": "(kein Text)",
+  "s.simplified": "Nachricht sehr aufwendig – vereinfachte Ansicht",
+  "s.simplifiedText": "Formatierung und Bilder sind ausgeblendet, damit die Seite flüssig bleibt. Bilder findest du bei den Anhängen.",
   "s.reply": "Verschlüsselt antworten",
   "s.replyText": "Du kannst einmal antworten. Deine Antwort wird in deinem Browser für den Schlüssel des Absenders verschlüsselt.",
   "s.replyLabel": "Deine Antwort",
@@ -63,7 +69,9 @@ const de: Translation<typeof en> = {
   "s.replySent": "Deine Antwort wurde verschlüsselt gesendet.",
   "s.replyDone": "Du hast auf diese Nachricht schon geantwortet.",
   "s.replyEmpty": "Schreib zuerst etwas.",
+  "s.replyBusy": "Der Server ist gerade ausgelastet. Deine Antwort wurde nicht gesendet. Versuch es in ein paar Sekunden noch mal.",
   "s.close": "Schließen",
+  "s.loadFailed": "Die Nachricht konnte nicht geladen werden.",
 };
 
 export const { useT, t } = defineMessages(en, de);

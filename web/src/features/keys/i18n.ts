@@ -104,6 +104,8 @@ const en = {
   // ------------------------------------------------------------ reset by someone else (ResetNotice.tsx)
   "rn.title": "Your password was reset",
   "rn.text": "Your password was reset by an administrator on {date}.",
+  "rn.titleInitial": "Your account was set up for you",
+  "rn.textInitial": "Your account was created on {date} with a first password set by an administrator or your domain's owner.",
   "rn.why": "Whoever set it knows it, and could sign in as you until you change it. Here is everything made or changed for your account since then. If you did not do all of it yourself, revoke it.",
   "rn.appPasswords": "App passwords",
   "rn.recoveryKeys": "Recovery keys",
@@ -225,6 +227,8 @@ const de: Translation<typeof en> = {
   "enc.explain.limit": "Die ehrliche Grenze: Diese Web-App entschlüsselt in deinem Browser, und dein Passwort erreicht den Server nie. Bei Mail-Apps ist das anders: Solange eine verbunden ist, hält der Server deinen entsperrten Schlüssel im Arbeitsspeicher und sieht ihr App-Passwort. Ein Server, in den in dieser Zeit eingebrochen wird, könnte deine E-Mails lesen. Sind Mail-Apps aus, kann nur dein Browser dein Postfach öffnen.",
   "rn.title": "Dein Passwort wurde zurückgesetzt",
   "rn.text": "Dein Passwort wurde am {date} von einem Administrator zurückgesetzt.",
+  "rn.titleInitial": "Dein Konto wurde für dich eingerichtet",
+  "rn.textInitial": "Dein Konto wurde am {date} mit einem ersten Passwort angelegt, das ein Administrator oder der Inhaber deiner Domain festgelegt hat.",
   "rn.why": "Wer es gesetzt hat, kennt es und konnte sich als du anmelden, bis du es änderst. Hier ist alles, was seitdem für dein Konto angelegt oder geändert wurde. Wenn du nicht alles selbst gemacht hast, widerrufe es.",
   "rn.appPasswords": "App-Passwörter",
   "rn.recoveryKeys": "Wiederherstellungsschlüssel",

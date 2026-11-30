@@ -14,5 +14,5 @@
     "moduleDetection": "force",
     "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "src/lib/brand.ts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "src/lib/brand.ts"]
 }

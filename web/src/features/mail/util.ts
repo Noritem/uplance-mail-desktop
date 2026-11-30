@@ -1,7 +1,9 @@
 import type { IconName } from "@/components/ui";
 import { parseInert } from "@/crypto/sanitize";
 import { t } from "@/i18n";
+import { fitCss } from "./fitwidth";
 import { t as tm } from "./i18n";
+import { stripBidiOverrides } from "./linklabel";
 import type { Address, ListItem, Mailbox, Message, MessageDetail } from "./types";
 
 export type Role = Exclude<Mailbox["specialUse"], "">;
@@ -40,13 +42,16 @@ export function findMailbox(list: Mailbox[], key: string): Mailbox | undefined {
   return list.find(m => m.specialUse === key || m.role === key || String(m.id) === key);
 }
 
+/** A's display name, or its address; without bidi overrides (linklabel.ts), as everything below. */
 export function addressName(a?: Address): string {
   if (!a) return "";
-  return a.name?.trim() || a.email || "";
+  return stripBidiOverrides(a.name ?? "").trim() || stripBidiOverrides(a.email || "");
 }
 
 export function formatAddress(a: Address): string {
-  return a.name ? `${a.name} <${a.email}>` : a.email;
+  const name = stripBidiOverrides(a.name ?? "").trim();
+  const email = stripBidiOverrides(a.email);
+  return name ? `${name} <${email}>` : email;
 }
 
 export function addressList(list: Address[]): string {
@@ -70,7 +75,7 @@ export function listParty(m: Message, role?: string): string {
 export function threadParty(t: ListItem, role?: string): string {
   const ps = t.participants ?? [];
   if (role === "sent" || role === "drafts" || ps.length <= 1) return listParty(t, role);
-  const names = ps.map(a => (a.name ? a.name.split(/\s+/)[0] : a.email.split("@")[0]));
+  const names = ps.map(a => stripBidiOverrides(a.name ? a.name.split(/\s+/)[0] : a.email.split("@")[0]));
   return names.length > 3 ? `${names.slice(0, 2).join(", ")} … ${names[names.length - 1]}` : names.join(", ");
 }
 
@@ -138,6 +143,7 @@ export function parseAddress(raw: string): Address | null {
  * Its own CSP (on top of the page's) allows images from data: only: the
  * frame never requests anything, not even from our own origin (the image
  * proxy, docs/E2EE.md stage D). Held-back remote images show as placeholders.
+ * A mail wider than the frame is zoomed out to fit (fitwidth.ts).
  */
 export function frameDocument(html: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><base target="_blank">
@@ -150,5 +156,6 @@ export function frameDocument(html: string): string {
   blockquote { margin: 0.5em 0; padding-left: 0.8em; border-left: 2px solid #d4d4da; color: #3c3c44; }
   pre { white-space: pre-wrap; }
   a { color: #2457c5; }
+${fitCss(html)}
 </style></head><body>${html}</body></html>`;
 }

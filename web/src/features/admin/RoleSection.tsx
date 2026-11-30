@@ -4,7 +4,7 @@
 // sign-in). The person's app follows at once (staff.role_changed).
 
 import { useEffect, useState, type FormEvent } from "react";
-import { api, can, useSession, useUser } from "@/api";
+import { api, can, staffRank, useSession, useUser } from "@/api";
 import { useConfirm, useToast } from "@/components/providers";
 import { Button, ButtonRow, InlineForm, Section, Select } from "@/components/ui";
 import { useT } from "./i18n";
@@ -28,6 +28,13 @@ export function RoleSection({ u, onChanged }: { u: AdminUser; onChanged: () => v
     e.preventDefault();
     if (role === current) return;
     if (role === "admin" && !(await confirm({ title: t("role.adminTitle", { email: u.email }), body: t("role.adminBody"), ok: t("role.change"), danger: false }))) return;
+    // Taking rights away is asked for too: the person loses them at once.
+    if (role === "none" && !(await confirm({ title: t("role.removeTitle", { email: u.email }), body: t("role.removeBody", { email: u.email }), ok: t("role.change") }))) return;
+    if (role !== "none" && staffRank(role) < staffRank(u.staffRole) &&
+      !(await confirm({ title: t("role.demoteTitle", { email: u.email, role: t(ROLE_LABEL[role]) }), body: t("role.demoteBody", { email: u.email }), ok: t("role.change") }))) return;
+    // Sideways (moderator and support): other rights, some of them lost at once.
+    if (role !== "none" && staffRank(u.staffRole) > 0 && staffRank(role) === staffRank(u.staffRole) &&
+      !(await confirm({ title: t("role.switchTitle", { email: u.email, role: t(ROLE_LABEL[role]) }), body: t("role.switchBody", { email: u.email }), ok: t("role.change") }))) return;
     setBusy(true);
     try {
       await api.put(`/api/admin/users/${u.id}/role`, { role });

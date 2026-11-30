@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { errorMessage, onMailboxUnlocked } from "@/api";
-import { Alert, Avatar, Button, EmptyState, Icon, Spinner } from "@/components/ui";
+import { Alert, Avatar, Button, Dialog, EmptyState, Field, Icon, Select, Spinner } from "@/components/ui";
 import { getKeyring, onKeyringChange, requestUnlock } from "@/crypto/keys";
 import { LockedSubject } from "@/features/keys/Locked";
 import { useKeyStatus } from "@/features/keys/status";
@@ -14,7 +14,9 @@ import { canSnooze, MoveSelect } from "./MessageList";
 import { sealedState, useSealed } from "./sealed";
 import { SecureStatusPanel, SecurityBadges } from "./SecurityBadges";
 import type { Mailbox, Message, MessageDetail } from "./types";
-import { addressList, addressName, formatSize, frameDocument, longDate, shortDate } from "./util";
+import { addressList, addressName, formatSize, frameDocument, longDate, mailboxKey, mailboxLabel, shortDate } from "./util";
+import { LinkedText } from "./LinkedText";
+import { stripBidi, stripBidiOverrides } from "./linklabel";
 import { SandboxedFrame } from "./SandboxedFrame";
 
 export type ReaderAction = "archive" | "delete" | "spam" | "notspam" | "unread" | "star" | "unstar" | "snooze" | "unsnooze";
@@ -102,7 +104,12 @@ export function Reader({
   const rows = (sealedThread?.length ?? 0) > 1 ? sealedThread! : detail ? [detail] : [];
   const inJunk = role === "junk";
   const plain = detail?.client?.raw;
-  const emlHref = useBlobUrl(useMemo(() => (plain ? new Blob([plain as BlobPart], { type: "message/rfc822" }) : null), [plain]));
+  // application/octet-stream, as for attachments (attachtype.ts): a blob: URL
+  // has the page's origin, so the browser must only ever download it.
+  const emlHref = useBlobUrl(useMemo(() => (plain ? new Blob([plain as BlobPart], { type: "application/octet-stream" }) : null), [plain]));
+  // Phones: the bar keeps back, archive, delete, star and "More"; the rest
+  // (move, spam, unread, snooze, download) is in the "More" sheet.
+  const [more, setMore] = useState(false);
 
   if (error) {
     return (
@@ -121,27 +128,50 @@ export function Reader({
         {role !== "archive" && <Button size="sm" square variant="plain" icon="archive" aria-label={t("msg.archive")} tooltip={t("msg.archiveKey")} tooltipSide="bottom" onClick={() => onAction("archive", detail)} />}
         <Button size="sm" square variant="plain" icon="trash" aria-label={t("action.delete")} tooltip={t("msg.deleteKey")} tooltipSide="bottom" onClick={() => onAction("delete", detail)} />
         <Button size="sm" square variant="plain" icon={inJunk ? "inbox" : "spam"} aria-label={inJunk ? t("msg.notSpam") : t("msg.reportSpam")} tooltip={inJunk ? t("msg.notSpam") : t("msg.spam")} tooltipSide="bottom"
-          onClick={() => onAction(inJunk ? "notspam" : "spam", detail)} />
-        <Button size="sm" square variant="plain" icon="mail" aria-label={t("msg.markUnread")} tooltip={t("msg.markUnread")} tooltipSide="bottom" onClick={() => onAction("unread", detail)} />
+          className="mc-hide-phone" onClick={() => onAction(inJunk ? "notspam" : "spam", detail)} />
+        <Button size="sm" square variant="plain" icon="mail" aria-label={t("msg.markUnread")} tooltip={t("msg.markUnread")} tooltipSide="bottom" className="mc-hide-phone" onClick={() => onAction("unread", detail)} />
         <Button size="sm" square variant="plain" icon="star" aria-label={detail.flagged ? t("msg.unstar") : t("msg.star")} aria-pressed={detail.flagged}
           tooltip={detail.flagged ? t("msg.unstar") : t("msg.star")} tooltipSide="bottom" className={detail.flagged ? "mc-star is-on" : undefined}
           onClick={() => { onAction(detail.flagged ? "unstar" : "star", detail); setDetail({ ...detail, flagged: !detail.flagged }); }} />
         {(canSnooze(role) || role === "snoozed") && (
-          <Button size="sm" square variant="plain" icon="clock" aria-label={t("snooze.button")} tooltip={t("snooze.button")} tooltipSide="bottom" onClick={() => onAction("snooze", detail)} />
+          <Button size="sm" square variant="plain" icon="clock" aria-label={t("snooze.button")} tooltip={t("snooze.button")} tooltipSide="bottom" className="mc-hide-phone" onClick={() => onAction("snooze", detail)} />
         )}
         {role === "snoozed" && (
-          <Button size="sm" square variant="plain" icon="inbox" aria-label={t("snooze.cancel")} tooltip={t("snooze.cancel")} tooltipSide="bottom" onClick={() => onAction("unsnooze", detail)} />
+          <Button size="sm" square variant="plain" icon="inbox" aria-label={t("snooze.cancel")} tooltip={t("snooze.cancel")} tooltipSide="bottom" className="mc-hide-phone" onClick={() => onAction("unsnooze", detail)} />
         )}
         <span className="mc-grow" />
         <span className="mc-hide-phone"><MoveSelect mailboxes={mailboxes} exclude={detail.mailboxId} onMove={mb => onMove(detail, mb)} /></span>
         {(!detail.sealed || emlHref) && (
-          <a className="btn btn-sm btn-square" href={emlHref ?? rawUrl(detail.id)} download={emlHref ? emlName(detail.subject) : true} aria-label={t("reader.download")} data-tooltip={t("reader.download")} data-tooltip-side="bottom">
+          <a className="btn btn-sm btn-square mc-hide-phone" href={emlHref ?? rawUrl(detail.id)} download={emlHref ? emlName(detail.subject) : true} aria-label={t("reader.download")} data-tooltip={t("reader.download")} data-tooltip-side="bottom">
             <Icon name="download" />
           </a>
         )}
+        <Button size="sm" square variant="plain" icon="more-horizontal" aria-label={t("reader.more")} aria-haspopup="dialog" className="mc-only-phone" onClick={() => setMore(true)} />
       </div>
+      <Dialog open={more} onClose={() => setMore(false)} title={t("reader.more")}
+        actions={<Button onClick={() => setMore(false)}>{t("action.close")}</Button>}>
+        <Field label={t("list.moveLabel")}>
+          <Select value="" onChange={e => { if (e.target.value) { setMore(false); onMove(detail, e.target.value); } }}>
+            <option value="">{t("list.moveTo")}</option>
+            {mailboxes.filter(m => m.id !== detail.mailboxId && m.specialUse !== "drafts").map(m => (
+              <option key={m.id} value={mailboxKey(m)}>{mailboxLabel(m)}</option>
+            ))}
+          </Select>
+        </Field>
+        <div className="btn-row">
+          <Button icon={inJunk ? "inbox" : "spam"} onClick={() => { setMore(false); onAction(inJunk ? "notspam" : "spam", detail); }}>{inJunk ? t("msg.notSpam") : t("msg.reportSpam")}</Button>
+          <Button icon="mail" onClick={() => { setMore(false); onAction("unread", detail); }}>{t("msg.markUnread")}</Button>
+          {(canSnooze(role) || role === "snoozed") && <Button icon="clock" onClick={() => { setMore(false); onAction("snooze", detail); }}>{t("snooze.button")}</Button>}
+          {role === "snoozed" && <Button icon="inbox" onClick={() => { setMore(false); onAction("unsnooze", detail); }}>{t("snooze.cancel")}</Button>}
+          {(!detail.sealed || emlHref) && (
+            <a className="btn" href={emlHref ?? rawUrl(detail.id)} download={emlHref ? emlName(detail.subject) : true} onClick={() => setMore(false)}>
+              <Icon name="download" />{t("reader.download")}
+            </a>
+          )}
+        </div>
+      </Dialog>
       <div className="mc-read-body">
-        <h1 className="mc-read-subject">{sealedError && sealedError !== "locked" ? t("reader.encrypted") : detail.locked ? <LockedSubject /> : detail.subject || t("msg.noSubject")}</h1>
+        <h1 className="mc-read-subject" dir="auto">{sealedError && sealedError !== "locked" ? t("reader.encrypted") : detail.locked ? <LockedSubject /> : stripBidiOverrides(detail.subject) || t("msg.noSubject")}</h1>
         {snoozedUntil && <p className="mc-snooze-chip is-reader"><Icon name="clock" /><span>{t("snooze.until", { when: when(snoozedUntil) })}</span></p>}
         {rows.map(m =>
           m.id !== detail.id
@@ -162,7 +192,9 @@ function CollapsedMessage({ m, onReply }: { m: Message; onReply: (mode: ReplyMod
   const [error, setError] = useState<string | null>(null);
   if (detail) return <MessageView initial={detail} onReply={onReply} />;
   const open = () => {
+    if (loading) return; // one request per click, not one per repeated Enter
     setLoading(true);
+    setError(null);
     mailApi.message(m.id, false)
       .then(d => (d.sealed ? loadPlain(d) : d))
       .then(setDetail, e => {
@@ -177,7 +209,7 @@ function CollapsedMessage({ m, onReply }: { m: Message; onReply: (mode: ReplyMod
         <Avatar name={addressName(m.from[0])} />
         <div className="mc-msg-who">
           <b>{addressName(m.from[0]) || t("mail.unknownSender")}</b>
-          <small>{error ?? (sealedState(m) === "plain" ? m.preview : "")}</small>
+          <small>{error ?? (sealedState(m) === "plain" ? stripBidiOverrides(m.preview) : "")}</small>
         </div>
         {loading ? <Spinner /> : <>
           <span className="mc-time mc-hide-phone">{longDate(m.sentAt ?? m.date)}</span>
@@ -247,7 +279,7 @@ function MessageView({ initial, onReply }: { initial: MessageDetail; onReply: (m
       <div className="mc-msg-head">
         <Avatar name={addressName(from)} />
         <div className="mc-msg-who">
-          <b>{addressName(from) || t("mail.unknownSender")}</b>{from?.name && <span className="muted"> &lt;{from.email}&gt;</span>}
+          <b>{addressName(from) || t("mail.unknownSender")}</b>{from?.name && <span className="muted"> &lt;{stripBidiOverrides(from.email)}&gt;</span>}
           <small>
             <button type="button" className="mc-cc-toggle mc-to-toggle" aria-expanded={showDetails} onClick={() => setShowDetails(s => !s)}>
               {recipients.length ? t("reader.toNames", { names: recipients.map(addressName).join(", ") }) : t("reader.toUndisclosed")} <Icon name="chevron-down" />
@@ -281,19 +313,19 @@ function MessageView({ initial, onReply }: { initial: MessageDetail; onReply: (m
         {d.client?.simplified && (
           <div className="mc-notice">
             <Icon name="text" />
-            <span className="mc-grow" style={{ flex: 1 }}><b>{t("reader.simplified")}</b><br />{t("reader.simplifiedText")}</span>
+            <span className="mc-grow" style={{ flex: 1 }}><b>{t(d.client.simplified === "slow" ? "reader.simplifiedSlow" : "reader.simplified")}</b><br />{t("reader.simplifiedText")}</span>
             <Button size="sm" loading={rendering} onClick={showFull}>{t("reader.showFull")}</Button>
           </div>
         )}
         {d.html ? (
           <SandboxedFrame
             className="mc-frame"
-            title={t("reader.frame", { subject: d.subject || t("reader.frameNoSubject") })}
+            title={t("reader.frame", { subject: stripBidiOverrides(d.subject) || t("reader.frameNoSubject") })}
             doc={frameDocument(html)}
             style={tall ? undefined : { height: "20rem" }}
           />
         ) : (
-          <pre className="mc-text">{d.text || t("reader.noText")}</pre>
+          <pre className="mc-text" dir="auto">{d.text ? <LinkedText text={d.text} /> : t("reader.noText")}</pre>
         )}
         {source && (
           <div style={{ marginTop: "0.75rem" }}>
@@ -306,9 +338,9 @@ function MessageView({ initial, onReply }: { initial: MessageDetail; onReply: (m
         {files.length > 0 && (
           <div className="mc-atts" aria-label={t("reader.attachments")}>
             {files.map(a => (
-              <a key={a.id} className="mc-att" href={fileUrls.get(a.id) ?? partUrl(d.id, a.id)} download={a.filename || true}>
+              <a key={a.id} className="mc-att" href={fileUrls.get(a.id) ?? partUrl(d.id, a.id)} download={stripBidi(a.filename ?? "") || true}>
                 <Icon name="paperclip" />
-                <span>{a.filename || a.contentType}</span>
+                <span>{stripBidi(a.filename || a.contentType)}</span>
                 <small>{formatSize(a.size)}</small>
               </a>
             ))}
@@ -380,6 +412,6 @@ function useBlobUrl(blob: Blob | null): string | null {
 
 /** A file name for the .eml download of a message decrypted here. */
 function emlName(subject: string): string {
-  const base = subject.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  const base = stripBidi(subject).replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
   return (base || "message") + ".eml";
 }

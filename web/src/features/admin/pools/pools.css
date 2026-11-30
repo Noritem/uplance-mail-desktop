@@ -3,7 +3,7 @@
 
 .pool-addr-aside { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 .pool-addr-aside .meter { width: 12rem; }
-.sending-limits { color: var(--fg-soft); font-size: 13px; }
+.sending-limits { color: var(--fg-soft); font-size: var(--fs-13); }
 /* The limits line wraps instead of ending in "…" on a phone (no tooltip). */
 .facts dd:has(> .sending-limits) { white-space: normal; overflow: visible; text-overflow: clip; }
 /* Only the first pool-limit field has a hint: keep both inputs on one line

@@ -20,6 +20,8 @@ export type Stats = {
   signupEnabled: boolean;
   /** Outside forwards kept at the upgrade that wait for a decision (ForwardReviewSection). */
   forwardReviews: number;
+  /** Accounts still on sign-in v1 that switch at their next web sign-in (exempt ones left out; docs/E2EE.md, "Retiring v1"). */
+  signInV1: number;
 };
 
 /** An outside forward kept at the upgrade without a confirmation (GET /api/admin/forward-reviews). */
@@ -54,6 +56,8 @@ export type AdminUser = {
   lastLoginAt: string | null;
   /** Has an active key: the mail is stored encrypted (docs/E2EE.md). */
   encrypted: boolean;
+  /** Made by someone else and still without a password (the setup link was not used yet). */
+  setupPending: boolean;
   /** The latest accepted terms of use (detail only): version and time; "" / null when not recorded. */
   termsVersion?: string;
   termsAcceptedAt?: string | null;

@@ -171,6 +171,8 @@ async function csrfToken(fresh = false): Promise<string> {
 
 function xhrUpload(file: File, token: string, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<Upload> {
   return new Promise((resolve, reject) => {
+    // Cancelled while the CSRF token was fetched: never started.
+    if (signal?.aborted) return reject(new DOMException("Upload cancelled", "AbortError"));
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/attachments");
     xhr.setRequestHeader("X-CSRF-Token", token);
@@ -184,7 +186,7 @@ function xhrUpload(file: File, token: string, onProgress: (fraction: number) => 
     };
     xhr.onerror = () => reject(new ApiError(0, "network", "Cannot reach the server. Check your connection and try again."));
     xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
-    signal?.addEventListener("abort", () => xhr.abort());
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     const form = new FormData();
     form.append("file", file, file.name);
     xhr.send(form);

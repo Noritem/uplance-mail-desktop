@@ -109,12 +109,14 @@ function PasswordChangePage({ user }: { user: User }) {
   return (
     <AuthLayout>
       <title>{`${t("pcr.title")} · ${BRAND}`}</title>
-      <AuthCard title={t("pcr.title")} text={date ? t("pcr.text", { date }) : t("pcr.textNoDate")}>
+      <AuthCard title={t("pcr.title")} text={user.passwordInitial
+        ? (date ? t("pcr.textInitial", { date }) : t("pcr.textInitialNoDate"))
+        : (date ? t("pcr.text", { date }) : t("pcr.textNoDate"))}>
         <form className="stack pcr" onSubmit={submit}>
           {noWasm && <Alert tone="warn" icon="lock">{t("wasm.needed")}</Alert>}
           {general && <Alert tone="error">{general}</Alert>}
           <input type="text" name="username" autoComplete="username" value={user.accountNumber ? formatAccountNumber(user.accountNumber) : user.email} readOnly hidden />
-          <Field label={t("pcr.current")} hint={currentError ?? t("pcr.currentHint")}>
+          <Field label={t("pcr.current")} hint={currentError ?? t(user.passwordInitial ? "pcr.currentHintInitial" : "pcr.currentHint")}>
             <PasswordInput name="current-password" autoComplete="current-password" required autoFocus value={current}
               onChange={e => { setCurrent(e.target.value); setErr(null); }} />
           </Field>

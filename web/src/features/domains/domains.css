@@ -8,10 +8,10 @@
 .dm-record-head .dm-type { font: 600 11px/1 var(--font-mono); letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--line-hi); border-radius: 6px; padding: 0.25rem 0.4rem; }
 .dm-record-head b { color: var(--strong); font-weight: 600; }
 .dm-record-head .status { margin-left: auto; }
-.dm-record-purpose { color: var(--muted); font-size: 13px; margin: 0; }
+.dm-record-purpose { color: var(--muted); font-size: var(--fs-13); margin: 0; }
 .dm-kv { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.4rem 0.6rem; align-items: center; }
-.dm-kv > span { font-size: 13px; line-height: 1.4; color: var(--muted); }
-.dm-problem { font-size: 13px; color: var(--strong); margin: 0; overflow-wrap: anywhere; }
+.dm-kv > span { font-size: var(--fs-13); line-height: 1.4; color: var(--muted); }
+.dm-problem { font-size: var(--fs-13); color: var(--strong); margin: 0; overflow-wrap: anywhere; }
 .dm-found { font: 12px/1.5 var(--font-mono); color: var(--muted); word-break: break-all; margin: 0; }
 .dm-wizard { max-width: 46rem; }
 .dm-targets { display: grid; gap: 0.4rem; }
@@ -19,7 +19,7 @@
 .dm-targets-row .input { flex: 1; min-width: 0; }
 .dm-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .dm-filters .input { width: auto; flex: 1 1 12rem; min-width: 0; }
-.dm-table-sub { color: var(--muted); font-size: 12.5px; }
+.dm-table-sub { color: var(--muted); font-size: var(--fs-12h); }
 .dm-tabs { overflow-x: auto; }
 .dm-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
 .dm-num-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }

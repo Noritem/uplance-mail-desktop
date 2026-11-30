@@ -21,7 +21,7 @@ type DiscordStatus = {
   roles: Array<"verified" | "early_adopter" | "team" | "moderator" | "support">;
 };
 
-const REASONS = ["state", "session", "denied", "unavailable", "discord", "taken", "join", "rate"] as const;
+const REASONS = ["state", "session", "denied", "unavailable", "discord", "taken", "join", "rate", "server"] as const;
 type Reason = (typeof REASONS)[number];
 
 export function DiscordSection() {
@@ -69,12 +69,32 @@ export function DiscordSection() {
     }
   }
 
-  if (error || !data || (!data.available && !data.linked)) return null;
+  const failed = outcome.kind === "error"
+    ? <Alert tone="error">{outcome.reason ? t(`dc.err.${outcome.reason}`) : t("dc.err.other")}</Alert>
+    : null;
+  // Whether the server offers Discord is only known from a loaded status: a
+  // first load that fails stays hidden (it may be a server without
+  // Discord), a later one (data from before) shows its error below.
+  if (!data || (!data.available && !data.linked)) {
+    // Back from Discord with an error (linking switched off meanwhile, or
+    // the status not loadable): the outcome is still shown, else the click
+    // on "connect" would end without a word.
+    if (!failed || (!data && !error)) return null;
+    return (
+      <Section title={t("dc.title")} icon="message" text={t("dc.text")}>
+        <div className="stack dc-body">
+          {failed}
+          {error && <Alert tone="error">{error}</Alert>}
+        </div>
+      </Section>
+    );
+  }
   return (
     <Section title={t("dc.title")} icon="message" text={t("dc.text")}>
       <div className="stack dc-body">
         {outcome.kind === "linked" && data.linked && <Alert tone="info">{t("dc.linked")}</Alert>}
-        {outcome.kind === "error" && <Alert tone="error">{outcome.reason ? t(`dc.err.${outcome.reason}`) : t("dc.err.other")}</Alert>}
+        {failed}
+        {error && <Alert tone="error">{error}</Alert>}
         {data.linked ? (
           <>
             <Facts items={[

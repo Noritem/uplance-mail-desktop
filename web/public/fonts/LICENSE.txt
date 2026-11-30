@@ -1,9 +1,5 @@
 Fonts in this folder, all from Fontsource 5.3.0, latin subset:
 
-- Poppins (400, 500, 600, 700): Copyright 2020 The Poppins Project Authors
-  (https://github.com/itfoundry/Poppins)
-- Space Grotesk (500, 600, 700): Copyright 2020 The Space Grotesk Project
-  Authors (https://github.com/floriankarsten/space-grotesk)
 - JetBrains Mono (variable): Copyright 2020 The JetBrains Mono Project
   Authors (https://github.com/JetBrains/JetBrainsMono)
 - Inter (variable), used by the Windows app: Copyright 2020 The Inter

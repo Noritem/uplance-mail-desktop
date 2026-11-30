@@ -337,7 +337,10 @@ export async function finishSignIn(info: SessionInfo, onStep?: OnStep): Promise<
   setCsrfToken(info.csrfToken); // the calls below need it before adopt()
   if (info.user) setTabUser(info.user);
   if (info.keys?.version === 2 || info.user?.authVersion === 2) await rememberV2(userIds(info.user ?? {}));
-  if (!keys || !info.keys || info.keys.version !== 2) {
+  // A password someone else set must be changed first (PasswordChangeRequired.tsx):
+  // until then the server refuses the key setup and the unlock, and the
+  // change makes or re-wraps the key itself (changePassword).
+  if (!keys || !info.keys || info.keys.version !== 2 || info.user?.passwordChangeRequired) {
     wipe(keys);
     return info;
   }
@@ -371,11 +374,16 @@ export async function signUp(body: Record<string, unknown>, password: string, em
   return finishSignIn({ ...info, user: { ...info.user, email: info.user.email || email } }, onStep);
 }
 
-type ResetCheck = { email: string; accountNumber: string; userId: number; kdf: KDF; recovery: SlotDTO[] };
+/** The answer of POST /api/auth/recover/token: who the link is for, and what a reset needs. */
+export type ResetCheck = { email: string; accountNumber: string; userId: number; kdf: KDF; recovery: SlotDTO[] };
 
-/** Self-service reset by email link, with or without the recovery key. */
-export async function resetPassword<T extends object>(token: string, password: string, recoveryKey: string, onStep?: OnStep): Promise<SessionInfo | T> {
-  const chk = await api.get<ResetCheck>("/api/auth/recover/token?token=" + encodeURIComponent(token));
+/**
+ * Self-service reset by email link, with or without the recovery key. check
+ * is the page's answer for this token, when it has one (else it is asked
+ * here); the reset itself validates the token again.
+ */
+export async function resetPassword<T extends object>(token: string, password: string, recoveryKey: string, onStep?: OnStep, check?: ResetCheck): Promise<SessionInfo | T> {
+  const chk = check ?? await api.post<ResetCheck>("/api/auth/recover/token", { token });
   let aks: Unlocked[] = [];
   if (recoveryKey.trim()) {
     const norm = normalizeRecoveryKey(recoveryKey);
@@ -400,6 +408,31 @@ export async function resetPassword<T extends object>(token: string, password: s
   let r: SessionInfo | T;
   try {
     r = await api.post<SessionInfo | T>("/api/auth/recover/reset", { token, authKey: b64(keys.authKey), salt: b64(salt), kdf: chk.kdf, slots });
+  } catch (e) {
+    wipe(keys);
+    throw e;
+  }
+  wipe(held);
+  held = keys;
+  return isSession(r) ? finishSignIn(r, onStep) : r;
+}
+
+/** The answer of POST /api/auth/setup/check: whose setup link this is, and the KDF of the new password. */
+export type SetupCheck = { email: string; displayName: string; accountNumber: string; userId: number; kdf: KDF };
+
+/**
+ * The setup link of an account someone else made (docs/E2EE.md, "Account
+ * creation"): like sign-up v2, the password stays here; the server gets the
+ * auth key and its salt, signs in, and the key is made here (finishSignIn),
+ * with the new recovery key in the answer.
+ */
+export async function setupAccount<T extends object>(token: string, password: string, check: SetupCheck, onStep?: OnStep): Promise<SessionInfo | T> {
+  onStep?.("derive");
+  const salt = randomBytes(16);
+  const keys = await deriveAccount(password, salt, check.kdf);
+  let r: SessionInfo | T;
+  try {
+    r = await api.post<SessionInfo | T>("/api/auth/setup", { token, authKey: b64(keys.authKey), salt: b64(salt), kdf: check.kdf });
   } catch (e) {
     wipe(keys);
     throw e;
@@ -578,6 +611,18 @@ export async function changePassword(current: string, next: string, onStep?: OnS
       oldAuthKey: b64(keys.authKey), newAuthKey: b64(nk.authKey), newSalt: b64(salt), slots,
       ...(made ? { setup: made.body } : {}),
     });
+    if (!made && mat.privateKeys.length === 0) {
+      // An account without a key yet (a first password someone else set:
+      // its sign-in skipped the key, finishSignIn): made here now, with the
+      // user's own password, as a sign-in would.
+      try {
+        const fresh = await fetchMaterial();
+        if (fresh.needsSetup) return { recoveryKey: await unlockWith(fresh, nk, await myEmail(), onStep) };
+      } catch (e) {
+        console.warn("account key not made after the password change", e); // the next unlock makes it
+      }
+      return {};
+    }
     if (!made) return {};
     // This tab holds the new active key from now on.
     try {

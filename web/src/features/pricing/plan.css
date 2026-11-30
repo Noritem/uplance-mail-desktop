@@ -5,12 +5,12 @@
 .pl-name b { font-size: 1.15rem; font-weight: 600; letter-spacing: -0.015em; color: var(--strong); overflow-wrap: anywhere; }
 .pl-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.4rem; margin: 0; color: var(--muted); }
 .pl-price b { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; color: var(--strong); font-variant-numeric: tabular-nums; }
-.pl-price small { flex-basis: 100%; font-size: 12.5px; color: var(--faint); }
-.pl-notes { margin: 0; font-size: 12.5px; line-height: 1.6; }
+.pl-price small { flex-basis: 100%; font-size: var(--fs-12h); color: var(--faint); }
+.pl-notes { margin: 0; font-size: var(--fs-12h); line-height: 1.6; }
 /* The term of the chosen price ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar"). */
-.pl-term { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--fg); overflow-wrap: anywhere; }
+.pl-term { margin: 0; font-size: var(--fs-13h); line-height: 1.55; color: var(--fg); overflow-wrap: anywhere; }
 /* Under "Your plan": cancel without signing in, the withdrawal instructions, the terms. */
-.pl-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; margin: 0; font-size: 13.5px; color: var(--faint); }
+.pl-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; margin: 0; font-size: var(--fs-13h); color: var(--faint); }
 .pl-legal a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; }
 /* Right of withdrawal: until when, the refund estimate. */
 .pl-wd { display: grid; gap: 0.35rem; }
@@ -22,7 +22,7 @@
 .pl-decl summary { cursor: pointer; color: var(--muted); }
 .pl-decl-ref { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pl-decl-text { margin: 0.5rem 0 0; padding: 0.6rem 0.7rem; max-width: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-  font: inherit; font-size: 13px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+  font: inherit; font-size: var(--fs-13); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 /* A notice with its button under the text (scheduled change, failed payment). */
 .pl-alert-btn { display: block; margin-top: 0.6rem; }
 /* Change plan: the cost before "Confirm". */
@@ -54,5 +54,5 @@
 }
 
 /* The onion host: the plan is managed on the clearnet site (CurrentPlan readOnly). */
-.pl-onion { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.pl-onion { margin: 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
 .pl-onion a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

@@ -22,37 +22,70 @@ async function notifyPrefs(): Promise<Prefs | null> {
   return prefs.value;
 }
 
-const newMessage = () => (document.documentElement.lang === "en" ? "New message" : "Neue Nachricht");
+const en = () => document.documentElement.lang === "en";
+const newMessage = () => (en() ? "New message" : "Neue Nachricht");
+const newMessages = (n: number) => (en() ? `${n} new messages` : `${n} neue Nachrichten`);
+
+/** More new mails than this at once become one summary notification. */
+const MAX_SINGLE = 3;
+/** How long to wait for more message.added events before looking (and at most). */
+const SETTLE_MS = 1500, MAX_WAIT_MS = 5000;
+
+const pending = new Set<number>();
+let settle: ReturnType<typeof setTimeout> | undefined;
+let firstAt = 0;
 
 /**
- * New unseen mail in the inbox while the window is not in front: a system
- * notification. Sender and subject only with the "full" privacy setting
- * (like Web Push, internal/notify); the subject of sealed mail is decrypted
- * here, with the keys of this window, never by the server.
+ * message.added while the window is not in front: collected, so a burst of
+ * new mail (a sync, a mailing list) costs one inbox request instead of one
+ * per message.
  */
-async function onEvent(ev: ServerEvent): Promise<void> {
+function onEvent(ev: ServerEvent): void {
   if (ev.type !== "message.added" || !ev.messageId) return;
+  if (document.visibilityState === "visible" && document.hasFocus()) return;
+  pending.add(ev.messageId);
+  if (!firstAt) firstAt = Date.now();
+  clearTimeout(settle);
+  settle = setTimeout(() => void flush().catch(() => {}), Math.max(0, Math.min(SETTLE_MS, firstAt + MAX_WAIT_MS - Date.now())));
+}
+
+/**
+ * New unseen mail in the inbox: a system notification each, or one summary
+ * for many. Sender and subject only with the "full" privacy setting (like
+ * Web Push, internal/notify); the subject of sealed mail is decrypted here,
+ * with the keys of this window, never by the server.
+ */
+async function flush(): Promise<void> {
+  const ids = new Set(pending);
+  pending.clear();
+  firstAt = 0;
   if (document.visibilityState === "visible" && document.hasFocus()) return;
   const p = await notifyPrefs();
   if (!p?.mail) return;
   const [{ mailApi }, sealed] = await Promise.all([import("@/features/mail/api"), import("@/features/mail/sealed")]);
   const page = await mailApi.list("inbox", null, 20).catch(() => null);
-  const m = page?.items.find(x => x.id === ev.messageId);
-  if (!m || m.seen) return;
-  let title = newMessage();
-  let body = "";
-  if (p.privacy === "full") {
-    const from = m.from[0];
-    title = from ? (from.name?.trim() || from.email) : title;
-    if (m.sealed) {
-      await sealed.requestMetas([m]).catch(() => {});
-      if (sealed.sealedState(m) === "plain") body = sealed.withMeta(m).subject;
-    } else {
-      body = m.subject;
-    }
-    if (!body.trim()) body = newMessage();
+  const fresh = page?.items.filter(x => ids.has(x.id) && !x.seen) ?? [];
+  if (fresh.length === 0) return;
+  if (fresh.length > MAX_SINGLE) {
+    await invoke("notify", { title: newMessages(fresh.length), body: "", path: "/mail/inbox" }).catch(() => {});
+    return;
   }
-  await invoke("notify", { title, body, path: `/mail/inbox/${m.id}` }).catch(() => {});
+  if (p.privacy === "full") await sealed.requestMetas(fresh.filter(m => m.sealed)).catch(() => {});
+  for (const m of fresh) {
+    let title = newMessage();
+    let body = "";
+    if (p.privacy === "full") {
+      const from = m.from[0];
+      title = from ? (from.name?.trim() || from.email) : title;
+      if (m.sealed) {
+        if (sealed.sealedState(m) === "plain") body = sealed.withMeta(m).subject;
+      } else {
+        body = m.subject;
+      }
+      if (!body.trim()) body = newMessage();
+    }
+    await invoke("notify", { title, body, path: `/mail/inbox/${m.id}` }).catch(() => {});
+  }
 }
 
 /** Goes to an in-app path the Rust side asks for (BrowserRouter follows popstate). */
@@ -63,6 +96,6 @@ function go(path: string): void {
 }
 
 export function startDesktop(): void {
-  subscribeEvents(ev => { void onEvent(ev).catch(() => {}); }, ["message.added"]);
+  subscribeEvents(onEvent, ["message.added"]);
   void listen<string>("uplance:open", go);
 }

@@ -77,7 +77,7 @@ export function SpamPage() {
               { key: "virus", label: t("spam.virus"), color: "var(--info)" },
             ]} />
             <div className="mq-scroll">
-              <table className="mq-table">
+              <table className="mq-table mq-keycol">
                 <thead><tr><th>{t("admin.day")}</th><th className="num">{t("spam.accepted")}</th><th className="num">{t("spam.junk")}</th><th className="num">{t("spam.deferred")}</th><th className="num">{t("spam.rejected")}</th><th className="num">{t("spam.virus")}</th></tr></thead>
                 <tbody>
                   {stats.data.map(d => (

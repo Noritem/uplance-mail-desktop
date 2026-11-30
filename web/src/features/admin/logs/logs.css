@@ -1,5 +1,5 @@
 /* Delivery log and activity log (features/admin/logs). Dense 13px tables in the console style. */
-.lg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lg-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
 .lg-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .lg-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .lg-table .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -8,19 +8,19 @@
 .lg-table tr.lg-click:hover td, .lg-table tr.lg-click:focus-visible td { background: var(--tint); }
 .lg-table tr.lg-current td { background: var(--tint); }
 .lg-scroll { overflow-x: auto; max-width: 100%; }
-.lg-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.lg-sub { color: var(--muted); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .lg-addr { max-width: 18rem; overflow-wrap: anywhere; }
 .lg-reason { max-width: 24rem; overflow-wrap: anywhere; }
-.lg-mono { font-family: var(--font-mono); font-size: 12px; }
+.lg-mono { font-family: var(--font-mono); font-size: var(--fs-12); }
 .lg-dir { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); }
 .lg-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .lg-filters .input { width: auto; flex: 1 1 11rem; min-width: 0; }
 .lg-filters .lg-narrow { flex: 0 1 9rem; }
 .lg-filters select.input { flex: 0 0 auto; }
-.lg-totals { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.lg-totals { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: var(--fs-13); color: var(--muted); }
 .lg-totals b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
 .dialog.lg-dialog { width: min(56rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
-.lg-pre { margin: 0; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lg-pre { margin: 0; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--fs-12); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .lg-filters .input, .lg-filters .lg-narrow { flex: 1 1 100%; }
   .lg-filters select.input { flex: 1 1 100%; }

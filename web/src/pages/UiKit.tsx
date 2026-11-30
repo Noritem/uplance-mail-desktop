@@ -29,7 +29,7 @@ export function UiKit() {
     <div className="kit">
       <PageTitle
         title="UI kit"
-        text="The building blocks, as later pages should use them. Check it in dark and light."
+        text="The building blocks, as later pages should use them. The app is always dark; check it on black."
         crumb={<><Link to="/">Home</Link><span>/</span><b>UI kit</b></>}
         actions={<><Button onClick={() => toast("Refreshed.")}>Refresh</Button><Button variant="primary">Compose</Button></>}
       />

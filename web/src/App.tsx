@@ -18,6 +18,7 @@ import { contactsRoutes } from "@/features/contacts/routes";
 import { contractRoutes } from "@/features/contract/routes";
 import { domainsRoutes } from "@/features/domains/routes";
 import { helpRoutes } from "@/features/help/routes";
+import { jobsRoutes } from "@/features/jobs/routes";
 import { homeRoutes } from "@/features/home/routes";
 import { legalRoutes } from "@/features/legal/routes";
 import { licensesRoutes } from "@/features/licenses/routes";
@@ -46,6 +47,7 @@ import { NotFound } from "@/pages/NotFound";
 //   contract  /kuendigen /widerrufen /widerruf (and /cancel /withdraw /withdrawal: public consumer-law pages)
 //   report    /melden /report                  (public notice of illegal content, DSA Art. 16)
 //   licenses  /licenses /lizenzen              (public third-party licences)
+//   jobs      /jobs /jobs/:slug                (public job board; postings on /admin/jobs)
 //   notices   /notices                         (decisions about the account, held mail)
 //
 // The front page, the auth pages and 404 are in the main bundle; every other
@@ -72,6 +74,7 @@ const routes: RouteObject[] = [
   ...noticesRoutes,
   ...secureRoutes,
   ...helpRoutes,
+  ...jobsRoutes,
   { path: "/ui", element: uiPage("UiPage") },
   { path: "*", element: <NotFound /> },
 ];

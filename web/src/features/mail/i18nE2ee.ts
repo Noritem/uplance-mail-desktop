@@ -50,6 +50,9 @@ const en = {
   "e2e.sentSecure": "Sent. The recipients without a key get a link to the protected message.",
   "e2e.sentEncrypted": "Sent end-to-end encrypted.",
   "e2e.undone": "Sending undone. The message is still open.",
+  "e2e.leftUnsent": "Not sent: you left the mail page during the countdown. The message is in Drafts.",
+  "e2e.leftUnsentLost": "Not sent: you left the mail page during the countdown, and the draft could not be saved.",
+  "e2e.partialSent": "The encrypted message was sent to the recipients with a key. The rest failed: {error} Send again to send only the rest.",
 
   "badge.encrypted": "Encrypted",
   "badge.encryptedTip": "This message was end-to-end encrypted.",
@@ -127,6 +130,9 @@ const de: Translation<typeof en> = {
   "e2e.sentSecure": "Gesendet. Empfänger ohne Schlüssel bekommen einen Link zur geschützten Nachricht.",
   "e2e.sentEncrypted": "Ende-zu-Ende verschlüsselt gesendet.",
   "e2e.undone": "Senden rückgängig gemacht. Die Nachricht ist noch offen.",
+  "e2e.leftUnsent": "Nicht gesendet: Du hast die Mail-Seite während des Countdowns verlassen. Die Nachricht liegt in den Entwürfen.",
+  "e2e.leftUnsentLost": "Nicht gesendet: Du hast die Mail-Seite während des Countdowns verlassen, und der Entwurf ließ sich nicht speichern.",
+  "e2e.partialSent": "Die verschlüsselte Nachricht wurde an die Empfänger mit Schlüssel gesendet. Der Rest ist fehlgeschlagen: {error} Sende erneut, dann geht nur noch der Rest raus.",
 
   "badge.encrypted": "Verschlüsselt",
   "badge.encryptedTip": "Diese Nachricht war Ende-zu-Ende verschlüsselt.",

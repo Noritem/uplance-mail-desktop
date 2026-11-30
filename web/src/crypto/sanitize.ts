@@ -43,7 +43,28 @@ export function parseInert(html: string, parser?: DOMParser): Document {
 export type SanitizeOptions = {
   /** Content-ID (without brackets, any case) → URL of the inline part (data: or blob:). */
   cid?: (id: string) => string | undefined;
+  /**
+   * Milliseconds sanitizing may take; past them it stops and throws
+   * SanitizeTimeout (the caller shows the text instead). DOMPurify runs on
+   * the main thread, so a crafted mail must not hold it for long. No limit
+   * when unset.
+   */
+  budgetMs?: number;
 };
+
+/**
+ * The budget the app gives sanitizing a message from outside (reader,
+ * protected message page, quoting): past it, the text is shown or quoted.
+ */
+export const SANITIZE_BUDGET_MS = 1500;
+
+/** sanitizeMailHtml or sanitizeQuoteHtml ran past opts.budgetMs. */
+export class SanitizeTimeout extends Error {
+  constructor() {
+    super("sanitizing took too long");
+    this.name = "SanitizeTimeout";
+  }
+}
 
 /**
  * remoteUrls: the remote images held back, each once, in order; an <img
@@ -87,27 +108,83 @@ export const MAX_HTML_DEPTH = 100;
 const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr"]);
 const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript", "plaintext"]);
 
+/** s with A-Z lower-cased and nothing else: the same length, so an index into it is one into s. */
+export function asciiLower(s: string): string {
+  return s.replace(/[A-Z]+/g, c => c.toLowerCase());
+}
+
+const isLetter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+/** The HTML tokenizer's whitespace: tab, LF, FF, CR, space. */
+const isHtmlSpace = (c: number) => c === 32 || c === 10 || c === 9 || c === 13 || c === 12;
+
+/**
+ * Where the tag whose name ends at i ends (just after its ">"), read as the
+ * browser's tokenizer does: a quote only opens an attribute value (after an
+ * attribute name and "="), anywhere else it is an ordinary character. -1
+ * when the tag never ends: a browser drops the rest of the document as part
+ * of it. One forward pass, no backtracking.
+ */
+function tagEnd(html: string, i: number): number {
+  const n = html.length;
+  let named = false; // in an attribute's name, or in the whitespace after it
+  for (; i < n; i++) {
+    const c = html.charCodeAt(i);
+    if (c === 62) return i + 1; // >
+    if (c === 61 && named) { // = after a name: the value
+      i++;
+      while (i < n && isHtmlSpace(html.charCodeAt(i))) i++;
+      const q = html.charCodeAt(i);
+      if (q === 34 || q === 39) {
+        i = html.indexOf(q === 34 ? '"' : "'", i + 1);
+        if (i < 0) return -1;
+      } else {
+        while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html.charCodeAt(i) !== 62) i++;
+        i--; // whitespace or ">" is read again
+      }
+      named = false;
+    } else if (c === 47) named = false; // /
+    else if (!isHtmlSpace(c)) named = true;
+  }
+  return -1;
+}
+
 /**
  * Flattens HTML nested deeper than max: the tags of elements beyond it are
- * dropped, their text kept. One pass over the string, before DOMPurify (which
- * takes seconds on 50,000 nested elements); it only ever removes tags, and
+ * dropped, their text kept. One forward pass over the string (linear: no
+ * regular expression that could backtrack), before DOMPurify (which takes
+ * seconds on 50,000 nested elements); it only ever removes tags, and
  * DOMPurify still sanitizes what is left.
  */
 export function flattenDeepHtml(html: string, max = MAX_HTML_DEPTH): string {
-  const tag = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   // Cheap test first: mail that is not deep comes back as it was.
   let opens = 0;
-  for (let i = html.indexOf("<"); i >= 0 && opens <= max; i = html.indexOf("<", i + 1)) if (/[a-zA-Z]/.test(html[i + 1] ?? "")) opens++;
+  for (let i = html.indexOf("<"); i >= 0 && opens <= max; i = html.indexOf("<", i + 1)) if (isLetter(html.charCodeAt(i + 1))) opens++;
   if (opens <= max) return html;
+  const lower = asciiLower(html);
+  const n = html.length;
   const stack: { name: string; kept: boolean }[] = [];
+  const unclosed = new Set<string>(); // raw-text elements with no end tag after some point
   let depth = 0;
   let out = "";
   let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = tag.exec(html))) {
-    const [whole, close, rawName] = m;
-    if (!rawName) continue; // a comment
-    const name = rawName.toLowerCase();
+  for (let i = html.indexOf("<"); i >= 0; i = html.indexOf("<", i)) {
+    if (html.startsWith("<!--", i)) {
+      const end = html.indexOf("-->", i + 4);
+      if (end < 0) break; // the rest is a comment
+      i = end + 3;
+      continue;
+    }
+    const close = html.charCodeAt(i + 1) === 47;
+    const start = close ? i + 2 : i + 1;
+    if (!isLetter(html.charCodeAt(start))) {
+      i++;
+      continue;
+    }
+    let nameEnd = start + 1;
+    for (let c = html.charCodeAt(nameEnd); nameEnd < n && !isHtmlSpace(c) && c !== 47 && c !== 62; c = html.charCodeAt(++nameEnd));
+    const end = tagEnd(html, nameEnd);
+    if (end < 0) break; // a tag that never ends: the browser drops the rest
+    const name = lower.slice(start, nameEnd);
     let keep = true;
     if (close) {
       // The nearest open element of that name (a stray end tag stays for DOMPurify).
@@ -117,25 +194,29 @@ export function flattenDeepHtml(html: string, max = MAX_HTML_DEPTH): string {
         keep = stack[at].kept;
         for (const s of stack.splice(at)) if (s.kept) depth--;
       }
-    } else if (!VOID_TAGS.has(name) && !whole.endsWith("/>")) {
+    } else if (!VOID_TAGS.has(name)) {
+      // "/>" does not close an HTML element (<div/> opens a div that stays
+      // open): counted like <div>, or 300,000 of them nest beyond the cap.
       keep = depth < max;
       stack.push({ name, kept: keep });
       if (keep) depth++;
-      if (RAW_TEXT.has(name)) {
+      if (RAW_TEXT.has(name) && !unclosed.has(name)) {
         // Their content is text, not tags: skip to the end tag.
-        const end = html.toLowerCase().indexOf("</" + name, tag.lastIndex);
-        if (end >= 0) {
-          out += html.slice(last, keep ? tag.lastIndex : m.index);
-          last = keep ? tag.lastIndex : end;
-          tag.lastIndex = end;
+        const endTag = lower.indexOf("</" + name, end);
+        if (endTag >= 0) {
+          out += html.slice(last, keep ? end : i);
+          last = keep ? end : endTag;
+          i = endTag;
           continue;
         }
+        unclosed.add(name);
       }
     }
     if (!keep) {
-      out += html.slice(last, m.index);
-      last = m.index + whole.length;
+      out += html.slice(last, i);
+      last = end;
     }
+    i = end;
   }
   return out + html.slice(last);
 }
@@ -143,13 +224,19 @@ export function flattenDeepHtml(html: string, max = MAX_HTML_DEPTH): string {
 /**
  * Sanitizes mail HTML. purify: a DOMPurify instance bound to a window (the
  * page's by default; mail-check.mjs passes one on jsdom). HTML nested
- * deeper than MAX_HTML_DEPTH is flattened first.
+ * deeper than MAX_HTML_DEPTH is flattened first. Throws SanitizeTimeout
+ * past opts.budgetMs.
  */
 export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}, purify: Purifier = DOMPurify): Sanitized {
+  const deadline = opts.budgetMs === undefined ? Infinity : performance.now() + opts.budgetMs;
   html = flattenDeepHtml(html);
+  if (performance.now() > deadline) throw new SanitizeTimeout();
   let blocked = 0;
+  let nodes = 0;
   const remoteUrls = new Map<string, number>();
   const elementHook = (node: Node, data: { tagName: string }) => {
+    // Called for every node: the clock is read every 256th.
+    if ((++nodes & 255) === 0 && performance.now() > deadline) throw new SanitizeTimeout();
     if (data.tagName === "style" && node.textContent !== null) node.textContent = cleanCss(node.textContent, true);
   };
   const attrHook = (node: Element) => {
@@ -237,6 +324,79 @@ export function withRemoteImages(html: string, urls: string[], loaded: (url: str
   return changed ? doc.body.innerHTML : html;
 }
 
+// ── text without a DOM ─────────────────────────────────────────────────────
+
+/** Characters of a "\b" in a regular expression: [A-Za-z0-9_]. */
+const isWordChar = (c: number) => isLetter(c) || (c >= 48 && c <= 57) || c === 95;
+
+/**
+ * html without its <style>, <script> and <head> elements, each replaced by
+ * a space: /<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi in one pass.
+ */
+function dropHiddenBlocks(html: string): string {
+  const lower = asciiLower(html);
+  const unclosed = new Set<string>(); // no end tag of that name after some point
+  let out = "";
+  let last = 0;
+  for (let i = lower.indexOf("<"); i >= 0; i = lower.indexOf("<", i)) {
+    const name = ["style", "script", "head"].find(n => lower.startsWith(n, i + 1) && !isWordChar(lower.charCodeAt(i + 1 + n.length)));
+    let end = -1;
+    if (name && !unclosed.has(name)) {
+      // The first "</name" with only whitespace before its ">".
+      for (let at = lower.indexOf("</" + name, i + 1 + name.length); at >= 0; at = lower.indexOf("</" + name, at + 1)) {
+        let j = at + 2 + name.length;
+        while (j < html.length && /\s/.test(html[j])) j++;
+        if (html[j] === ">") {
+          end = j + 1;
+          break;
+        }
+      }
+      if (end < 0) unclosed.add(name);
+    }
+    if (end < 0) {
+      i++;
+      continue;
+    }
+    out += html.slice(last, i) + " ";
+    i = last = end;
+  }
+  return out + html.slice(last);
+}
+
+/**
+ * replace on the part of s up to its last ">", the rest as it was: the same
+ * as on all of s for a pattern whose matches end in ">", but a "<" after
+ * the last ">" is not scanned to the end again for each one of them.
+ */
+function untilLastGt(s: string, pattern: RegExp, replacement: string): string {
+  const end = s.lastIndexOf(">") + 1;
+  return s.slice(0, end).replace(pattern, replacement) + s.slice(end);
+}
+
+/** s without the spaces and tabs at the end of each line but the last. */
+function trimLineEnds(s: string): string {
+  const lines = s.split("\n");
+  for (let k = 0; k < lines.length - 1; k++) {
+    const l = lines[k];
+    let e = l.length;
+    while (e > 0 && (l.charCodeAt(e - 1) === 32 || l.charCodeAt(e - 1) === 9)) e--;
+    if (e < l.length) lines[k] = l.slice(0, e);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The text of HTML without a DOM (for the reader's simplified view of very
+ * large or slow mail). Linear in the length of html: a crafted mail cannot
+ * make it scan the same characters over and over.
+ */
+export function roughText(html: string): string {
+  let s = untilLastGt(dropHiddenBlocks(html), /<(br|\/p|\/div|\/tr|\/li|\/h[1-6])\b[^>]*>/gi, "\n");
+  s = untilLastGt(s, /<[^>]*>/g, "");
+  s = s.replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/g, "'").replace(/&amp;/gi, "&");
+  return trimLineEnds(s).replace(/\n{3,}/g, "\n\n").trim();
+}
+
 // ── CSS ────────────────────────────────────────────────────────────────────
 
 const BAD_PROP = /^(position|behavior|-moz-binding|content|cursor|pointer-events|z-index)$/i;
@@ -253,18 +413,66 @@ const IMAGE_PROP = /^(-webkit-|-moz-)?(background(-image)?|list-style(-image)?|b
  * with any prefix. Their name is spoiled, so the declaration is invalid and
  * the browser drops it.
  */
-const LOADING_FN = /[a-z0-9_-]*(url|src|image|image-set|cross-fade|element|paint)\s*\(/gi;
+const LOADING_NAME = /(url|src|image|image-set|cross-fade|element|paint)\s*\($/i;
+/**
+ * A whole run of name characters and the "(" after it; a run whose name ends
+ * in a LOADING_NAME becomes "x-blocked(". The same as replacing
+ * /[a-z0-9_-]*(url|…)\s*\(/gi, but linear: a match only starts where a run
+ * starts (the lookbehind), so a long run is not scanned again from each of
+ * its characters.
+ */
+const LOADING_RUN = /(?<![a-z0-9_-])[a-z0-9_-]+\s*\(/gi;
+
+/** CSS without its comments (the same as replacing /\/\*[\s\S]*?\*\//g, in one pass). */
+function stripCssComments(css: string): string {
+  let out = "";
+  let last = 0;
+  for (let i = css.indexOf("/*"); i >= 0; i = css.indexOf("/*", last)) {
+    const end = css.indexOf("*/", i + 2);
+    if (end < 0) break; // no comment ends after here
+    out += css.slice(last, i);
+    last = end + 2;
+  }
+  return out + css.slice(last);
+}
+
+/**
+ * Replaces every word (any case), optional whitespace, open, anything but
+ * close, close with replacement: /word\s*\(open)[^close]*\(close)/gi in one
+ * pass (the regular expression scans to the end from each word when no
+ * close follows: quadratic on "url(" repeated).
+ */
+function cutBlocks(s: string, word: string, open: string, close: string, replacement: string): string {
+  const lower = asciiLower(s);
+  let out = "";
+  let last = 0;
+  for (let i = lower.indexOf(word); i >= 0; i = lower.indexOf(word, i)) {
+    let j = i + word.length;
+    while (j < s.length && /\s/.test(s[j])) j++;
+    if (s[j] !== open) {
+      i++;
+      continue;
+    }
+    const end = s.indexOf(close, j + 1);
+    if (end < 0) break; // no block closes after here
+    out += s.slice(last, i) + replacement;
+    i = last = end + 1;
+  }
+  return out + s.slice(last);
+}
 
 /**
  * CSS of a style element (sheet) or attribute: comments, escapes, @import,
- * @font-face, every function that loads something (LOADING_FN),
+ * @font-face, every function that loads something (LOADING_NAME),
  * expression() and -moz-binding go, and so do quoted strings in properties
  * that take images; for attributes, positioning and the like too.
  */
 export function cleanCss(css: string, sheet: boolean): string {
-  let s = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\\/g, "");
-  s = s.replace(/@import[^;]*;?/gi, "").replace(/@font-face\s*{[^}]*}/gi, "");
-  s = s.replace(/url\s*\([^)]*\)/gi, "none").replace(LOADING_FN, "x-blocked(").replace(/expression\s*\(/gi, "x(").replace(/javascript:/gi, "");
+  let s = stripCssComments(css).replace(/\\/g, "");
+  s = cutBlocks(s.replace(/@import[^;]*;?/gi, ""), "@font-face", "{", "}", "");
+  s = cutBlocks(s, "url", "(", ")", "none")
+    .replace(LOADING_RUN, run => (LOADING_NAME.test(run) ? "x-blocked(" : run))
+    .replace(/expression\s*\(/gi, "x(").replace(/javascript:/gi, "");
   if (sheet) {
     s = s.replace(/position\s*:\s*(fixed|sticky)/gi, "position:static");
     return s.replace(/{([^{}]*)}/g, (_, body: string) => "{" + declarations(body, true) + "}");
@@ -303,7 +511,7 @@ const QUOTE_PROPS = new Set([
  */
 export function quoteCss(css: string): string {
   const out: string[] = [];
-  for (const d of css.replace(/\/\*[\s\S]*?\*\//g, "").split(";")) {
+  for (const d of stripCssComments(css).split(";")) {
     const i = d.indexOf(":");
     if (i < 0) continue;
     const prop = d.slice(0, i).trim().toLowerCase();
@@ -330,6 +538,8 @@ export const SIG_SLOT = "mc-sig";
 export type QuoteOptions = {
   /** Keep class="mc-sig" (the editor's own signature slot), and no other class. */
   sigSlot?: boolean;
+  /** As SanitizeOptions.budgetMs: throws SanitizeTimeout past it; no limit when unset. */
+  budgetMs?: number;
 };
 
 /**
@@ -338,9 +548,18 @@ export type QuoteOptions = {
  * sanitizeMailHtml allows, but no <style>, no class (with sigSlot, but the
  * editor's signature slot), inline styles only through quoteCss, and images
  * only from data: or blob: (never an image proxy link, nor a held-back
- * remote image). purify as in sanitizeMailHtml.
+ * remote image). purify as in sanitizeMailHtml. Throws SanitizeTimeout past
+ * opts.budgetMs.
  */
 export function sanitizeQuoteHtml(html: string, opts: QuoteOptions = {}, purify: Purifier = DOMPurify): string {
+  const deadline = opts.budgetMs === undefined ? Infinity : performance.now() + opts.budgetMs;
+  html = flattenDeepHtml(html);
+  if (performance.now() > deadline) throw new SanitizeTimeout();
+  let nodes = 0;
+  const elementHook = () => {
+    // Called for every node: the clock is read every 256th.
+    if ((++nodes & 255) === 0 && performance.now() > deadline) throw new SanitizeTimeout();
+  };
   const attrHook = (node: Element) => {
     if (node.hasAttribute("class") && node.getAttribute("class") !== SIG_SLOT) node.removeAttribute("class");
     if (node.hasAttribute("style")) {
@@ -371,11 +590,13 @@ export function sanitizeQuoteHtml(html: string, opts: QuoteOptions = {}, purify:
     node.parentNode?.removeChild(node);
   };
   const config = opts.sigSlot ? { ...QUOTE_CONFIG, ALLOWED_ATTR: [...(QUOTE_CONFIG.ALLOWED_ATTR ?? []), "class"] } : QUOTE_CONFIG;
+  if (deadline !== Infinity) purify.addHook("uponSanitizeElement", elementHook as never);
   purify.addHook("afterSanitizeAttributes", attrHook as never);
   try {
-    return purify.sanitize(flattenDeepHtml(html), config) as unknown as string;
+    return purify.sanitize(html, config) as unknown as string;
   } finally {
     purify.removeHook("afterSanitizeAttributes", attrHook as never);
+    if (deadline !== Infinity) purify.removeHook("uponSanitizeElement", elementHook as never);
   }
 }
 

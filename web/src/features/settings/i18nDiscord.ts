@@ -36,6 +36,7 @@ const en = {
   "dc.err.taken": "This Discord account is already linked to another Uplance account. Disconnect it there first.",
   "dc.err.join": "We could not add you to the Discord server. Please try again later.",
   "dc.err.rate": "Too many attempts. Please wait a while and try again.",
+  "dc.err.server": "Something went wrong on our side. Please try again later.",
   "dc.err.other": "Linking did not work. Please try again.",
 } as const;
 
@@ -73,6 +74,7 @@ const de: Translation<typeof en> = {
   "dc.err.taken": "Dieses Discord-Konto ist schon mit einem anderen Uplance-Konto verknüpft. Trenne es dort zuerst.",
   "dc.err.join": "Wir konnten dich nicht zum Discord-Server hinzufügen. Bitte versuch es später noch einmal.",
   "dc.err.rate": "Zu viele Versuche. Bitte warte etwas und versuch es dann noch einmal.",
+  "dc.err.server": "Bei uns ist etwas schiefgegangen. Bitte versuch es später noch einmal.",
   "dc.err.other": "Die Verknüpfung hat nicht geklappt. Bitte versuch es noch einmal.",
 };
 

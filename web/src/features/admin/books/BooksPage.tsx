@@ -85,7 +85,8 @@ function Configured({ s }: { s: BooksState }) {
   const [month, setMonth] = useState(() => previousMonth(s.current));
   const year0 = Number(s.current.slice(0, 4));
   const [year, setYear] = useState(String(year0));
-  const months = useMemo(() => monthsUpTo(s.current), [s.current]);
+  const current = s.current;
+  const months = useMemo(() => monthsUpTo(current), [current]);
   const years = useMemo(() => Array.from({ length: 11 }, (_, i) => String(year0 - i)), [year0]);
   const stored = useMemo(() => new Set(s.months), [s.months]);
   const period = mode === "month" ? month : year;

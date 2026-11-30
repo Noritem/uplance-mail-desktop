@@ -15,7 +15,10 @@ import "./discord.css";
 type SyncResult = { at: string; members: number; changed: number; skipped: number; failed: number; error?: string; forbidden?: boolean };
 
 /** The last refused role change outside a full sync (a link, a staff role change, a removal). */
-type RoleError = { at: string; source: "link" | "staff" | "unlink"; error: string; forbidden: boolean };
+type RoleError = { at: string; source: "link" | "staff" | "unlink" | "audit"; error: string; forbidden: boolean };
+
+/** The last role check against the server's member list (every five minutes). */
+type CheckResult = { at: string; members: number; fixed: number; failed: number; intent?: boolean };
 
 type DiscordAdmin = {
   configured: boolean;
@@ -33,6 +36,7 @@ type DiscordAdmin = {
   syncing: boolean;
   lastSync: SyncResult | null;
   roleError: RoleError | null;
+  lastCheck: CheckResult | null;
 };
 
 type RoleKey = "roleVerified" | "roleEarlyAdopter" | "roleTeam" | "roleModerator" | "roleSupport";
@@ -62,11 +66,12 @@ export function DiscordAdminPage() {
 
   // While a sync runs, look again every few seconds.
   const syncing = !!d?.syncing;
+  const reload = st.reload;
   useEffect(() => {
     if (!syncing) return;
-    const id = window.setInterval(() => { void st.reload(); }, 3000);
+    const id = window.setInterval(() => { void reload(); }, 3000);
     return () => window.clearInterval(id);
-  }, [syncing, st.reload]);
+  }, [syncing, reload]);
 
   async function syncNow() {
     setBusy(true);
@@ -106,7 +111,10 @@ function StatusPanel({ d }: { d: DiscordAdmin }) {
   const re = d.roleError;
   // Discord refused for want of a permission: the bot's role must be above
   // every role it gives.
-  const forbidden = (!!s && s.failed > 0 && !!s.forbidden) || !!re?.forbidden;
+  const c = d.lastCheck;
+  // The member list was refused: the bot lacks the Server Members Intent.
+  const intent = !!c?.intent;
+  const forbidden = !intent && ((!!s && s.failed > 0 && !!s.forbidden) || !!re?.forbidden);
   return (
     <Panel>
       <PanelHead title={t("status.title")} icon="message" />
@@ -118,6 +126,7 @@ function StatusPanel({ d }: { d: DiscordAdmin }) {
         </Alert>
       )}
       {forbidden && <Alert tone="warn">{t("status.forbiddenHint")}</Alert>}
+      {intent && <Alert tone="warn">{t("status.intentHint")}</Alert>}
       <Facts items={[
         { label: t("status.config"), value: d.configured ? <Status tone="ok">{t("status.configured")}</Status> : <Status tone="warn">{t("status.notConfigured")}</Status> },
         { label: t("status.feature"), value: d.enabled ? <Status tone="ok">{t("status.on")}</Status> : <Status tone="neutral">{t("status.off")}</Status> },
@@ -128,6 +137,11 @@ function StatusPanel({ d }: { d: DiscordAdmin }) {
           value: d.syncing ? <span className="btn-row"><Spinner /><span className="muted">{t("status.running")}</span></span>
             : s ? <span className="dca-wrap">{formatDate(s.at)} · {t("status.syncSummary", { members: t.number(s.members), changed: t.number(s.changed), skipped: t.number(s.skipped), failed: t.number(s.failed) })}</span>
               : t("status.never"),
+        },
+        {
+          label: t("status.lastCheck"),
+          value: c ? <span className="dca-wrap">{formatDate(c.at)} · {t("status.checkSummary", { members: t.number(c.members), fixed: t.number(c.fixed), failed: t.number(c.failed) })}</span>
+            : t("status.never"),
         },
       ]} />
     </Panel>

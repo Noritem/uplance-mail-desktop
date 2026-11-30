@@ -65,6 +65,9 @@ export function MailPage() {
   const isSearch = box === "search";
   const isScheduled = box === "scheduled";
   const openId = seg1 && /^\d+$/.test(seg1) ? Number(seg1) : null;
+  // A folder the server cannot know (not an id, a role or Snoozed): "No such
+  // folder" at once, without asking the server for its messages.
+  const badBox = !isSearch && !isScheduled && !/^\d+$/.test(box) && !isRole(box) && box !== "snoozed";
   const [sp] = useSearchParams();
   const q = sp.get("q") ?? "";
   const location = useLocation();
@@ -95,8 +98,8 @@ export function MailPage() {
   const threaded = conversations && !isSearch && box !== "drafts" && current?.specialUse !== "drafts";
 
   const src = useMemo<ListSource>(
-    () => (isSearch ? { kind: "search", params: parseSearch(q) } : isScheduled ? { kind: "none" } : { kind: "mailbox", mailbox: box, threads: threaded }),
-    [isSearch, isScheduled, q, box, threaded],
+    () => (isSearch ? { kind: "search", params: parseSearch(q) } : isScheduled || badBox ? { kind: "none" } : { kind: "mailbox", mailbox: box, threads: threaded }),
+    [isSearch, isScheduled, badBox, q, box, threaded],
   );
   const listKey = isSearch ? `s:${q}` : `m:${box}:${threaded ? "t" : "m"}`;
   const list = useMessageList(src, listKey);
@@ -108,7 +111,7 @@ export function MailPage() {
   /** Before another message takes the compose window: the open one saves first, or stays (false). */
   const leaveCompose = async () => {
     if (!composeRef.current || (await composeRef.current.flush())) return true;
-    toast.error(t("compose.replaceFailed"));
+    toast.error(t(composeRef.current.sending() ? "compose.replaceSending" : "compose.replaceFailed"));
     return false;
   };
   const [folderDialog, setFolderDialog] = useState<{ mailbox?: Mailbox } | null>(null);
@@ -462,11 +465,12 @@ export function MailPage() {
 
   const label = isSearch ? t("page.search") : isScheduled ? t("schedule.folder") : current ? mailboxLabel(current) : (isRole(box) ? roleLabel(box) : t("page.mail"));
   const unread = current && current.specialUse !== "drafts" ? current.unseen : 0;
-  const notFound = !isSearch && !isScheduled && mbs.list !== null && !current;
+  const notFound = badBox || (!isSearch && !isScheduled && mbs.list !== null && !current);
 
   const toolbar = (
     <>
-      <MenuButton label={label} count={unread} />
+      <MenuButton />
+      <h2 className="mc-bar-title">{label}{unread ? <small>{unread}</small> : null}</h2>
       <form className="mc-search" role="search" onSubmit={search}>
         <input
           ref={searchInput}

@@ -10,7 +10,7 @@ import { isApiError } from "@/api";
 import { decryptBytes, encryptMeta, encryptToSelf, isLocked, toBase64, unlockedKeys } from "@/crypto/pgp";
 import { openInlinePgp, OpenRefusedError, openSecureMime, type OpenOptions, type OpenRefusal, type Security } from "@/crypto/pgpmime";
 import { signerKeys } from "./keylookup";
-import { sanitizeMailHtml } from "@/crypto/sanitize";
+import { roughText, SANITIZE_BUDGET_MS, sanitizeMailHtml, SanitizeTimeout } from "@/crypto/sanitize";
 import { fetchStored, mailApi } from "./api";
 import { rememberMeta } from "./sealed";
 import type { Address, Attachment, ClientMessage, ComposeBody, Mailbox, Message, MessageDetail } from "./types";
@@ -195,30 +195,32 @@ export const MAX_RICH_HTML = 2 << 20;
 /** The simplified view shows at most this much text. */
 const MAX_SIMPLE_TEXT = 1 << 20;
 
-/** The text of HTML without a DOM (fast on megabytes; for the simplified view only). */
-function roughText(html: string): string {
-  return html.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h[1-6])\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;/gi, " ").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#39;/g, "'").replace(/&amp;/gi, "&")
-    .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+/** d as the simplified (text) view. */
+function simplifiedView(d: MessageDetail, c: ClientMessage, why: "large" | "slow"): MessageDetail {
+  const text = d.text || roughText(c.sourceHtml);
+  return {
+    ...d, html: "", text: text.length > MAX_SIMPLE_TEXT ? text.slice(0, MAX_SIMPLE_TEXT) + "\n…" : text,
+    remoteImages: 0, remoteUrls: [], client: { ...c, simplified: why },
+  };
 }
 
 /**
  * Sanitizes the HTML, remote images held back as placeholders (see
- * loadRemoteImages). HTML over MAX_RICH_HTML is shown simplified (as text)
- * unless full is set.
+ * loadRemoteImages). HTML over MAX_RICH_HTML, or HTML whose sanitizing runs
+ * past SANITIZE_BUDGET_MS, is shown simplified (as text) unless full is set.
  */
 export function renderPlain(d: MessageDetail, full = false): MessageDetail {
   const c = d.client;
   if (!c?.sourceHtml) return { ...d, html: "", remoteImages: 0, remoteUrls: [] };
-  if (!full && c.sourceHtml.length > MAX_RICH_HTML) {
-    const text = d.text || roughText(c.sourceHtml);
-    return {
-      ...d, html: "", text: text.length > MAX_SIMPLE_TEXT ? text.slice(0, MAX_SIMPLE_TEXT) + "\n…" : text,
-      remoteImages: 0, remoteUrls: [], client: { ...c, simplified: true },
-    };
+  if (!full && c.sourceHtml.length > MAX_RICH_HTML) return simplifiedView(d, c, "large");
+  let s;
+  try {
+    // Asked for in full, it may take as long as it takes.
+    s = sanitizeMailHtml(c.sourceHtml, { cid: id => c.cid.get(id), budgetMs: full ? undefined : SANITIZE_BUDGET_MS });
+  } catch (e) {
+    if (e instanceof SanitizeTimeout) return simplifiedView(d, c, "slow");
+    throw e;
   }
-  const s = sanitizeMailHtml(c.sourceHtml, { cid: id => c.cid.get(id) });
   return { ...d, html: s.html, remoteImages: s.blockedImages, remoteUrls: s.remoteUrls, client: { ...c, simplified: undefined } };
 }
 
@@ -333,6 +335,22 @@ export async function plainText(m: Message, signal: AbortSignal): Promise<{ text
   const opened = await openSecureMime(raw, { decryptionKeys: await unlockedKeys(false), keysFor: async () => [] });
   const email = await PostalMime.parse(opened ? opened.raw : raw, { attachmentEncoding: "arraybuffer" });
   return { text: [email.subject ?? "", email.text || htmlToText(email.html ?? "")].join("\n"), bytes: raw.length };
+}
+
+/**
+ * One attachment of a stored message, opened here: for a file the server
+ * can no longer hand out (423, the message was sealed since it was shown).
+ * Found by name, and by size when several share it; null when it is not there.
+ */
+export async function partFromStored(id: number, name: string, size: number, signal?: AbortSignal): Promise<Blob | null> {
+  const raw = await readPlain(id, signal, false);
+  const email = await PostalMime.parse(raw, { attachmentEncoding: "arraybuffer" });
+  const named = email.attachments.filter(a => (a.filename ?? "") === name);
+  const hit = named.length > 1 ? named.find(a => bytesOf(a.content).length === size) ?? named[0] : named[0];
+  if (!hit) return null;
+  // The sender's type, as the server's download would give it: these bytes
+  // are attached to a message, never shown from a blob: URL.
+  return new Blob([bytesOf(hit.content) as BlobPart], { type: (hit.mimeType || "application/octet-stream").toLowerCase() });
 }
 
 /** The decoded source for "show original" (at most 2 MB of it). */

@@ -9,17 +9,18 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import PostalMime, { type Email } from "postal-mime";
-import { api, isApiError } from "@/api";
+import { api, errorMessage, isApiError } from "@/api";
 import { AuthLayout } from "@/components/shell";
 import { Alert, Button, EmptyState, Field, Icon, PasswordInput, Spinner, Textarea } from "@/components/ui";
 import { b64, WeakKDFError } from "@/crypto/kdf";
 import { buildMimeBytes, newMessageId } from "@/crypto/mime";
 import { decryptWithPassword, deriveAccess, encryptTo, readPublicKeys } from "@/crypto/pgpmime";
 import { fromBase64 } from "@/crypto/pgp";
-import { sanitizeMailHtml } from "@/crypto/sanitize";
+import { roughText, SANITIZE_BUDGET_MS, sanitizeMailHtml, SanitizeTimeout } from "@/crypto/sanitize";
 import { blobType } from "@/features/mail/attachtype";
 import { formatSize, frameDocument, longDate } from "@/features/mail/util";
 import { SandboxedFrame } from "@/features/mail/SandboxedFrame";
+import { LinkedText } from "@/features/mail/LinkedText";
 import type { KDF } from "@/crypto/kdf";
 import { wasmAvailable } from "@/lib/env";
 import { useT } from "./i18n";
@@ -45,8 +46,13 @@ type Shown = {
   date: string;
   text: string;
   html: string;
+  /** The HTML took too long to sanitize: shown as text (like the reader's simplified view). */
+  simplified?: boolean;
   files: { name: string; size: number; url: string }[];
 };
+
+/** The simplified view shows at most this much text (as the reader's). */
+const MAX_SIMPLE_TEXT = 1 << 20;
 
 const SAFE_IMAGE = /^image\/(png|gif|jpe?g|webp)$/i;
 
@@ -59,26 +65,41 @@ function toB64(u8: Uint8Array): string {
   return b64(u8);
 }
 
-/** The decrypted message as the page shows it (sanitized; files as blob: URLs). */
+/**
+ * The decrypted message as the page shows it (sanitized; files as blob:
+ * URLs). HTML whose sanitizing runs past SANITIZE_BUDGET_MS (crafted to be
+ * slow) is shown as text, its inline images as files.
+ */
 function show(email: Email): Shown {
   const cid = new Map<string, string>();
   const files: Shown["files"] = [];
+  const inline: (() => Shown["files"][number])[] = [];
   const html = email.html ?? "";
   for (const a of email.attachments) {
     const data = bytesOf(a.content);
     const type = (a.mimeType || "application/octet-stream").toLowerCase();
     const id = a.contentId?.replace(/^<|>$/g, "").trim().toLowerCase();
+    const file = () => ({ name: a.filename || "attachment", size: data.length, url: URL.createObjectURL(new Blob([data as BlobPart], { type: blobType(type) })) });
     if (id && SAFE_IMAGE.test(type) && html.toLowerCase().includes(`cid:${id}`)) {
       cid.set(id, `data:${type};base64,${toB64(data)}`);
+      inline.push(file); // a file only if the HTML is not shown
       continue;
     }
-    files.push({ name: a.filename || "attachment", size: data.length, url: URL.createObjectURL(new Blob([data as BlobPart], { type: blobType(type) })) });
+    files.push(file());
   }
-  const safe = html ? sanitizeMailHtml(html, { cid: id => cid.get(id) }).html : "";
-  return {
-    subject: email.subject ?? "", messageId: (email.messageId ?? "").replace(/^<|>$/g, ""), date: email.date ?? "",
-    text: email.text ?? "", html: safe, files,
-  };
+  const base = { subject: email.subject ?? "", messageId: (email.messageId ?? "").replace(/^<|>$/g, ""), date: email.date ?? "", files };
+  let safe = "";
+  try {
+    safe = html ? sanitizeMailHtml(html, { cid: id => cid.get(id), budgetMs: SANITIZE_BUDGET_MS }).html : "";
+  } catch (e) {
+    if (!(e instanceof SanitizeTimeout)) throw e;
+    const text = email.text || roughText(html);
+    return {
+      ...base, html: "", simplified: true, files: [...files, ...inline.map(f => f())],
+      text: text.length > MAX_SIMPLE_TEXT ? text.slice(0, MAX_SIMPLE_TEXT) + "\n…" : text,
+    };
+  }
+  return { ...base, text: email.text ?? "", html: safe };
 }
 
 export function SecurePage() {
@@ -86,6 +107,8 @@ export function SecurePage() {
   const noWasm = !wasmAvailable(); // Argon2id needs WebAssembly (lib/env.ts)
   const { id = "" } = useParams();
   const [info, setInfo] = useState<Info | "gone" | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,16 +117,23 @@ export function SecurePage() {
 
   useEffect(() => {
     const ctl = new AbortController();
+    setLoadError(null);
     api.get<Info>(`/api/secure/s/${encodeURIComponent(id)}`, { signal: ctl.signal })
-      .then(setInfo, () => { if (!ctl.signal.aborted) setInfo("gone"); });
+      .then(setInfo, err => {
+        if (ctl.signal.aborted) return;
+        // Only "not found" / "expired" mean the message is gone; anything else
+        // (offline, 5xx, 429) is worth another try.
+        if (isApiError(err) && (err.status === 404 || err.status === 410)) setInfo("gone");
+        else setLoadError(errorMessage(err));
+      });
     return () => ctl.abort();
-  }, [id]);
+  }, [id, reload]);
 
   useEffect(() => () => { for (const f of shown?.files ?? []) URL.revokeObjectURL(f.url); }, [shown]);
 
   const open = async (e: FormEvent) => {
     e.preventDefault();
-    if (!info || info === "gone" || !password) return;
+    if (busy || !info || info === "gone" || !password) return; // each try costs an attempt
     setBusy(true);
     setError(null);
     try {
@@ -120,7 +150,7 @@ export function SecurePage() {
         else if (err.status === 410) { setError(null); setInfo("gone"); }
         else if (err.status === 404) setInfo("gone");
         else if (err.status === 429) setError(t("s.slow"));
-        else setError(err.message);
+        else setError(errorMessage(err));
       } else if (err instanceof WeakKDFError) {
         setError(t("s.weakKdf"));
       } else {
@@ -131,6 +161,18 @@ export function SecurePage() {
     }
   };
 
+  if (info === null && loadError) {
+    return (
+      <AuthLayout>
+        <div className="panel secure-card is-narrow">
+          <div className="secure-form">
+            <Alert tone="error">{t("s.loadFailed")} {loadError}</Alert>
+            <Button variant="primary" icon="refresh" onClick={() => { setLoadError(null); setReload(n => n + 1); }}>{t("action.retry")}</Button>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
   if (info === null) return <AuthLayout><Spinner large /></AuthLayout>;
   if (info === "gone") {
     return (
@@ -178,9 +220,12 @@ export function SecurePage() {
             {shown.date && <time dateTime={shown.date}>{longDate(shown.date)}</time>}
           </p>
           <p className="secure-muted secure-small"><Icon name="lock" />{t("s.local")}</p>
+          {shown.simplified && (
+            <Alert icon="text"><b>{t("s.simplified")}</b><br />{t("s.simplifiedText")}</Alert>
+          )}
           {shown.html
             ? <SandboxedFrame className="secure-frame" title={shown.subject || t("s.noSubject")} doc={frameDocument(shown.html)} />
-            : <pre className="secure-text">{shown.text || t("s.noText")}</pre>}
+            : <pre className="secure-text" dir="auto">{shown.text ? <LinkedText text={shown.text} /> : t("s.noText")}</pre>}
           {shown.files.length > 0 && (
             <div className="secure-files" aria-label={t("s.attachments")}>
               {shown.files.map(f => (
@@ -231,7 +276,9 @@ function Reply({ info, linkId, access, subject, messageId }: { info: Info; linkI
       setState("sent");
     } catch (err) {
       if (isApiError(err) && err.code === "already_replied") setState("done");
-      else setError(isApiError(err) ? err.message : t("s.failed"));
+      // The server's upload limit is full for a moment (503, Retry-After 10 s).
+      else if (isApiError(err) && (err.code === "busy" || err.status === 503)) setError(t("s.replyBusy"));
+      else setError(isApiError(err) ? errorMessage(err) : t("s.failed"));
     } finally {
       setBusy(false);
     }

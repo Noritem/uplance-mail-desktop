@@ -21,6 +21,13 @@ export function OverviewPage() {
               <ButtonLink to="/admin/domains#forward-reviews" icon="forward">{t("overview.forwardReviewsLink")}</ButtonLink>
             </Alert>
           )}
+          {/* Sign-in v1 is retired once this reaches 0 (docs/E2EE.md, "Retiring v1"). */}
+          {s.signInV1 > 0 ? (
+            <Alert tone="info">
+              <span>{t("overview.signInV1", { count: s.signInV1 })}</span>
+              <ButtonLink to="/admin/users?signin=v1" icon="users">{t("overview.signInV1Link")}</ButtonLink>
+            </Alert>
+          ) : <p className="muted">{t("overview.signInV1None")}</p>}
           <Stats className="adm-kpis">
             <Stat label={t("nav.admin.users")} icon="users" value={t.number(s.users)} hint={t("overview.usersHint", { admins: t("overview.admins", { count: s.admins }), suspended: t.number(s.suspended) })} />
             <Stat label={t("overview.signups")} icon="user-check" value={t.number(s.signupsToday)} unit={t("overview.today")} hint={t("overview.signupsHint", { count: t.number(s.signups7d) })} />

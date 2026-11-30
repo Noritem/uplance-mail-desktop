@@ -59,6 +59,9 @@ export function useMessageList(src: ListSource, key: string) {
   const srcRef = useRef(src);
   srcRef.current = src;
   const gen = useRef(0);
+  // Bumped by every refresh and "more": an older refresh that answers late
+  // does not overwrite what a newer one (or an appended page) brought.
+  const refreshSeq = useRef(0);
   const countRef = useRef(0);
   countRef.current = items?.length ?? 0;
 
@@ -86,6 +89,7 @@ export function useMessageList(src: ListSource, key: string) {
   const loadMore = useCallback(async () => {
     if (!cursor || loading) return;
     const my = gen.current;
+    refreshSeq.current++;
     setLoading(true);
     try {
       const p = await fetchPage(srcRef.current, cursor, PAGE_SIZE);
@@ -104,9 +108,10 @@ export function useMessageList(src: ListSource, key: string) {
 
   const refresh = useCallback(async () => {
     const my = gen.current;
+    const seq = ++refreshSeq.current;
     try {
       const p = await fetchPage(srcRef.current, null, Math.min(200, Math.max(PAGE_SIZE, countRef.current)));
-      if (gen.current !== my) return;
+      if (gen.current !== my || refreshSeq.current !== seq) return;
       setItems(p.items);
       setCursor(p.nextCursor);
       setError(null);

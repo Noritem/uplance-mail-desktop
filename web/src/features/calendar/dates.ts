@@ -66,9 +66,22 @@ export function onDay(p: Placed, d: Date): boolean {
 /** Timed events that cross midnight show in the all-day row too. */
 export function spansDays(p: Placed): boolean { return p.allDay || !sameDay(p.s, new Date(p.e.getTime() - 1)); }
 
+/**
+ * Where the local time d sits on a day's 24-hour grid, 0..1. The grid shows
+ * wall-clock hours, so this goes by the clock and not by the time elapsed
+ * since midnight: on a daylight-saving day (23 or 25 hours) 10:00 still sits
+ * on the 10:00 line.
+ */
+export function wallFraction(d: Date): number {
+  return (d.getHours() * 3_600_000 + d.getMinutes() * 60_000 + d.getSeconds() * 1000 + d.getMilliseconds()) / DAY_MS;
+}
+
 /** Side-by-side columns for overlapping timed events of one day. */
 export function layoutDay(items: Placed[], day: Date): Array<{ p: Placed; top: number; height: number; col: number; cols: number }> {
-  const ds = startOfDay(day).getTime(), de = ds + DAY_MS;
+  // The real day: from this local midnight to the next one, 23 to 25 hours.
+  const ds = startOfDay(day).getTime(), de = startOfDay(addDays(new Date(ds), 1)).getTime();
+  const pos = (ms: number) => ms >= de ? 1 : wallFraction(new Date(ms));
+  const minHeight = 15 * 60_000 / DAY_MS;
   const evs = items
     .map(p => ({ p, a: Math.max(p.s.getTime(), ds), b: Math.min(Math.max(p.e.getTime(), p.s.getTime() + 15 * 60_000), de) }))
     .sort((x, y) => x.a - y.a || y.b - x.b);
@@ -82,7 +95,9 @@ export function layoutDay(items: Placed[], day: Date): Array<{ p: Placed; top: n
     let col = colEnds.findIndex(end => end <= ev.a);
     if (col < 0) { col = colEnds.length; colEnds.push(ev.b); } else colEnds[col] = ev.b;
     clusterEnd = Math.max(clusterEnd, ev.b);
-    const item = { p: ev.p, top: (ev.a - ds) / DAY_MS, height: (ev.b - ev.a) / DAY_MS, col, cols: 1 };
+    // In the hour a clock turned back repeats, the end can sit above the start.
+    const top = pos(ev.a), height = Math.max(pos(ev.b) - top, Math.min(minHeight, 1 - top));
+    const item = { p: ev.p, top, height, col, cols: 1 };
     cluster.push(item);
     out.push(item);
   }

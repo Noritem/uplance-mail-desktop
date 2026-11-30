@@ -80,7 +80,7 @@ function NameStep({ onAdded }: { onAdded: (d: Domain) => void }) {
     try {
       onAdded(await api.post<Domain>("/api/domains", { name }));
     } catch (err) {
-      setError(isApiError(err) ? (err.fields.name ?? err.message) : errorMessage(err));
+      setError((isApiError(err) && err.fields.name) || errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -166,7 +166,8 @@ function DnsStep({ domain, onDone }: { domain: Domain; onDone: () => void }) {
       setBusy(false);
     }
   };
-  useEffect(() => { void check(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [domain.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void check(); }, [domain.id]);
 
   return (
     <Panel>

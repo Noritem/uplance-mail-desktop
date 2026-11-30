@@ -87,7 +87,7 @@ const CSRF_HEADER = "X-CSRF-Token";
 let csrfToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
 
-/** Set by the session provider after login / GET /api/me; cleared on logout. */
+/** Set by the session provider after login / GET /api/session; cleared on logout. */
 export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
@@ -192,9 +192,11 @@ export function signedOut(reason: SignOutReason): void {
 // session once, and follow when it is gone too.
 sessionChannel?.addEventListener("message", (e: MessageEvent<{ type?: string }>) => {
   if (e.data?.type !== "signed-out" || csrfToken === null) return;
-  void send("GET", "/api/me", undefined, {}).then(res => {
-    if (res.status === 401) signedOut("elsewhere");
-  }, () => {});
+  void send("GET", "/api/session", undefined, {}).then(async res => {
+    if (!res.ok) return;
+    const body = (await res.json()) as { user?: unknown };
+    if (!body.user) signedOut("elsewhere");
+  }).catch(() => {});
 });
 
 // ── Locked mailbox ─────────────────────────────────────────────────────────
@@ -290,11 +292,13 @@ async function toError(res: Response): Promise<ApiError> {
 
 /** Fetches a fresh CSRF token for the current session; false if there is no session. */
 async function refreshCsrf(): Promise<boolean> {
-  const res = await send("GET", "/api/me", undefined, {});
+  // The probe answers {user: null} without a session, so a gone session is no extra failed request.
+  const res = await send("GET", "/api/session", undefined, {});
   if (!res.ok) return false;
   const body = (await res.json()) as { csrfToken?: string };
-  csrfToken = body.csrfToken ?? null;
-  return csrfToken !== null;
+  if (!body.csrfToken) return false;
+  csrfToken = body.csrfToken;
+  return true;
 }
 
 async function request<T>(method: Method, path: string, body?: unknown, opts: RequestOptions = {}, retried = false): Promise<T> {
@@ -320,7 +324,14 @@ async function request<T>(method: Method, path: string, body?: unknown, opts: Re
   if (res.status === 204 || res.headers.get("Content-Length") === "0") return undefined as T;
   const type = res.headers.get("Content-Type") ?? "";
   if (!type.includes("application/json")) return undefined as T;
-  return (await res.json()) as T;
+  const data = (await res.json()) as T;
+  // Billing off: the read routes answer 200 {enabled:false} (no console 404); callers still expect the error.
+  if (method === "GET" && /^\/api\/(admin\/)?(billing|admin\/users\/[^/]+\/billing)(\?|$)/.test(path)
+    && (data as { enabled?: unknown } | null)?.enabled === false) {
+    const d = data as { message?: string };
+    throw new ApiError(404, "billing_not_configured", d.message ?? "Paid plans are not available on this server.");
+  }
+  return data;
 }
 
 /**

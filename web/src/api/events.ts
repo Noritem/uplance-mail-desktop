@@ -43,6 +43,8 @@ let retryDelay = 1000;
 let everConnected = false;
 /** The stream was closed when the page went into the back/forward cache (see below). */
 let pausedForCache = false;
+/** Removes the "come back when visible" listener of a replaced stream (see "replaced"). */
+let stopResumeWait: (() => void) | null = null;
 
 function dispatch(ev: ServerEvent): void {
   for (const l of [...listeners]) {
@@ -96,7 +98,7 @@ function connect(): void {
     disconnect();
     if (listeners.size === 0) return;
     const resume = () => {
-      document.removeEventListener("visibilitychange", onVisible);
+      stopResumeWait?.();
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = null;
       connect();
@@ -105,6 +107,10 @@ function connect(): void {
       if (document.visibilityState === "visible") resume();
     };
     document.addEventListener("visibilitychange", onVisible);
+    stopResumeWait = () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      stopResumeWait = null;
+    };
     retryTimer = setTimeout(resume, 60_000);
   });
   es.onerror = () => {
@@ -122,6 +128,7 @@ function connect(): void {
 }
 
 function disconnect(): void {
+  stopResumeWait?.();
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   source?.close();

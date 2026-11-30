@@ -17,7 +17,9 @@ export function applyServerLanguage(v: string | undefined) {
 /** Loads the account's language once per sign-in. Render inside SessionProvider. */
 export function LanguageSync() {
   const s = useSession();
-  const uid = s.status === "authenticated" ? s.user.id : 0;
+  // Not while the password someone else set must be changed: the server
+  // refuses everything else then (PasswordChangeRequired.tsx); loaded after.
+  const uid = s.status === "authenticated" && !s.user.passwordChangeRequired ? s.user.id : 0;
   useEffect(() => {
     if (!uid) return;
     const ctl = new AbortController();

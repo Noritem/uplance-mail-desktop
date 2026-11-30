@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { api, isApiError, useSession } from "@/api";
-import { Alert, Button, ButtonLink, Icon, Segmented, Spinner } from "@/components/ui";
+import { api, HOME_PATH, isApiError, useSession } from "@/api";
+import { Brand } from "@/components/shell";
+import { Alert, Button, ButtonLink, ButtonRow, Icon, Segmented, Spinner } from "@/components/ui";
 import { ContractLinks } from "@/features/contract/ContractLinks";
 import { cancelPath, termsPath, withdrawalInfoPath } from "@/features/contract/paths";
 import { ClearnetLink, useLegalHref } from "@/features/legal/clearnet";
@@ -112,9 +113,16 @@ export function PricingPage() {
       <title>{t("page.metaTitle", { brand: BRAND })}</title>
       <div className="home-rest pr-rest">
         <header className="st-head pr-head">
-          <Link to="/" className="home-mark" aria-label={t("page.home")}><Icon name="logo" /></Link>
+          <Brand />
           <h1 className="st-title">{t("page.title")}</h1>
           <p className="home-lead">{t("page.lead")}</p>
+          {signedIn && (
+            // Signed in: the way back into the app, not only to the homepage.
+            <ButtonRow style={{ justifyContent: "center", marginTop: "1.25rem" }}>
+              <ButtonLink to={HOME_PATH} icon="mail">{t("page.toMail")}</ButtonLink>
+              <ButtonLink to="/settings/plan" icon="star">{t("page.toPlan")}</ButtonLink>
+            </ButtonRow>
+          )}
         </header>
 
         {plans.state === "loading" && <div className="pr-loading"><Spinner label={t("word.loading")} /></div>}
@@ -195,6 +203,7 @@ export function PricingPage() {
                   <li key={k}><Icon name="check" />{t(k)}</li>
                 ))}
               </ul>
+              <p className="pr-all-more"><Link to="/whitepaper#wp-9">{t("all.limits")}</Link></p>
             </section>
 
           </>

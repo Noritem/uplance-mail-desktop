@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { api, errorMessage, isApiError, query, useSession } from "@/api";
+import { api, errorMessage, isApiError, useSession } from "@/api";
 import { AuthCard, AuthLayout } from "@/components/shell";
 import { Alert, Button, ButtonLink, Field, Input, PasswordInput, Spinner } from "@/components/ui";
 import { LegalLinks } from "@/features/legal/LegalLinks";
-import { resetPassword, type Step } from "@/crypto/unlock";
+import { resetPassword, type ResetCheck, type Step } from "@/crypto/unlock";
 import { BRAND } from "@/lib/brand";
 import { wasmAvailable } from "@/lib/env";
 import { checkPassword } from "@/lib/passwordPolicy";
@@ -16,6 +16,23 @@ import { NewPasswordField } from "./PasswordStrength";
 import { StepLine } from "./StepLine";
 import { isMfaChallenge, type MfaChallenge } from "./types";
 
+/**
+ * One check per link: a remount of the page (React's dev double effect, the
+ * page mounting again under a gate) reuses the answer instead of asking the
+ * server again. Only the latest token is kept, in memory.
+ */
+let tokenCheck: { token: string; answer: Promise<ResetCheck> } | null = null;
+function checkToken(token: string): Promise<ResetCheck> {
+  if (tokenCheck?.token !== token) {
+    // POST: the token stays out of the URL and so out of access logs.
+    const answer = api.post<ResetCheck>("/api/auth/recover/token", { token });
+    tokenCheck = { token, answer };
+    // A failure (offline, rate limit) may be asked again on the next visit.
+    answer.catch(() => { if (tokenCheck?.answer === answer) tokenCheck = null; });
+  }
+  return tokenCheck.answer;
+}
+
 /** The page behind the mailed reset link: choose a new password, then you're signed in. */
 export function ResetPage() {
   const [params] = useSearchParams();
@@ -23,6 +40,8 @@ export function ResetPage() {
   const { adopt } = useSession();
   const navigate = useNavigate();
   const [email, setEmail] = useState<string | null>(null);
+  // The token check's answer, also what the reset needs (KDF, recovery slots).
+  const [check, setCheck] = useState<ResetCheck | null>(null);
   // The account's number: who forgot it learns it here (the link already grants access).
   const [number, setNumber] = useState("");
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -44,9 +63,11 @@ export function ResetPage() {
 
   useEffect(() => {
     if (!token) { setInvalid(tLive("reset.incomplete")); return; }
-    api.get<{ email: string; accountNumber?: string }>("/api/auth/recover/token" + query({ token }))
-      .then(r => { setEmail(r.email); setNumber(r.accountNumber ?? ""); })
-      .catch(e => setInvalid(errorMessage(e)));
+    let live = true;
+    checkToken(token)
+      .then(r => { if (live) { setCheck(r); setEmail(r.email); setNumber(r.accountNumber ?? ""); } })
+      .catch(e => { if (live) setInvalid(errorMessage(e)); });
+    return () => { live = false; };
   }, [token]);
 
   // The server never sees the new password (docs/E2EE.md): its rule is checked here.
@@ -54,20 +75,21 @@ export function ResetPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (problem) return;
+    if (busy || problem) return;
     if (password !== again) { setError(t("reset.mismatch")); return; }
     setBusy(true);
     setError(null);
     setPasswordError(null);
     setRecoveryError(null);
     try {
-      const info = await resetPassword<MfaChallenge>(token, password, recoveryKey.trim(), setStep);
+      const info = await resetPassword<MfaChallenge>(token, password, recoveryKey.trim(), setStep, check ?? undefined);
+      tokenCheck = null; // the link is used up
       setStep(null);
       if (isMfaChallenge(info)) setChallenge(info);
       else adopt(info, "reset");
     } catch (err) {
       setStep(null);
-      if (isApiError(err, "invalid_token")) setInvalid(err.message);
+      if (isApiError(err, "invalid_token")) setInvalid(errorMessage(err));
       else if (isApiError(err) && err.fields?.recoveryKey) setRecoveryError(err.fields.recoveryKey);
       else if (isApiError(err) && err.fields?.password) setPasswordError(err.fields.password);
       else setError(errorMessage(err));

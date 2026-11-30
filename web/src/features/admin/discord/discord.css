@@ -9,7 +9,7 @@
 .dca-form { max-width: 34rem; }
 .dca-env { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0; }
 .dca-env li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0;
-  border-top: 1px solid var(--line); min-width: 0; font-size: 13px; }
+  border-top: 1px solid var(--line); min-width: 0; font-size: var(--fs-13); }
 .dca-env li:first-child { border-top: 0; }
 .dca-env li .status { flex: none; }
 
@@ -17,7 +17,7 @@
   .dca .btn { min-height: 44px; }
   .dca input:not([type="checkbox"]) { min-height: 44px; height: 44px; }
   .dca .switch-row { min-height: 44px; align-items: center; }
-  .dca input { font-size: 16px; }
+  .dca input { font-size: var(--fs-16); }
 }
 @media (max-width: 600px) {
   .dca-form .btn-row { flex-direction: column; align-items: stretch; }
@@ -26,5 +26,5 @@
 
 /* The team roles section inside the settings form. */
 .dca-sub { border-top: 1px solid var(--line); padding-top: 0.85rem; margin-top: 0.25rem; min-width: 0; }
-.dca-sub h3 { margin: 0 0 0.25rem; font-size: 14px; color: var(--strong); }
-.dca-sub p { margin: 0; font-size: 13px; }
+.dca-sub h3 { margin: 0 0 0.25rem; font-size: var(--fs-14); color: var(--strong); }
+.dca-sub p { margin: 0; font-size: var(--fs-13); }

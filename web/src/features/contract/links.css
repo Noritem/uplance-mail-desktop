@@ -12,9 +12,9 @@
 }
 .contract-links a:hover { text-decoration-color: currentColor; }
 /* The homepage, /status and /preise are always black. */
-.home .contract-links a { color: #ededed; text-decoration-color: #737373; }
-.home .contract-links a:hover { color: #fff; text-decoration-color: #ededed; }
-.contract-links a:focus-visible { outline: 2px solid var(--line-focus, #737373); outline-offset: 2px; border-radius: 4px; }
+.home .contract-links a { color: var(--strong); text-decoration-color: var(--faint); }
+.home .contract-links a:hover { color: var(--strongest); text-decoration-color: var(--strong); }
+.contract-links a:focus-visible { outline: 2px solid var(--line-focus, #858585); outline-offset: 2px; border-radius: 4px; }
 @media (pointer: coarse) {
   .contract-links a { min-height: 44px; min-width: 44px; }
 }
@@ -24,9 +24,17 @@
 
 /* In the app's menu: two items under the account group. */
 .contract-sb { display: flex; flex-direction: column; gap: 1px; }
-.sb-item.contract-sb-item { color: #d4d4d4; }
-.sb-item.contract-sb-item .i { color: #a1a1a1; }
-.sb-item.contract-sb-item:hover { color: #fff; }
+.sb-item.contract-sb-item { color: var(--fg-2); }
+.sb-item.contract-sb-item .i { color: var(--muted); }
+.sb-item.contract-sb-item:hover { color: var(--strongest); }
 @media (pointer: coarse) {
   .sb-item.contract-sb-item { height: 44px; }
+}
+/* Phones: still one row, the two links clearly apart (they only wrap where
+   even the smaller size cannot fit them side by side). */
+@media (max-width: 420px) {
+  .contract-links { gap: 0 1.25rem; }
+}
+@media (max-width: 350px) {
+  .contract-links { gap: 0 0.9rem; font-size: var(--fs-13); }
 }

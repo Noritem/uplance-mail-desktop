@@ -35,6 +35,8 @@ export type MfaChallenge = {
   methods: Array<"passkey" | "totp" | "recovery">;
   /** Other addresses the user's passkeys work on, when none works here. */
   passkeyHosts: string[];
+  /** Former web addresses whose passkeys of this account work here (legacyPasskey.ts). */
+  legacyPasskeyHosts?: string[];
   /** Seconds until mfaToken expires. */
   expiresIn: number;
 };

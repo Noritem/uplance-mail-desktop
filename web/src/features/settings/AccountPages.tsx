@@ -20,6 +20,7 @@ import { unlockMailbox } from "@/features/keys/UnlockDialog";
 import { StepLine } from "@/features/auth/StepLine";
 import { LANGUAGE_NAMES, saveLanguageChoice, useLocale, type LanguageChoice } from "@/i18n";
 import { checkPassword } from "@/lib/passwordPolicy";
+import { saveThemeChoice, useThemeChoice, type ThemeChoice } from "@/lib/theme";
 import { DiscordSection } from "./DiscordSection";
 import { EffectsSection } from "./EffectsSection";
 import { TwoFactorSection } from "./TwoFactorSection";
@@ -428,6 +429,7 @@ export function AppearancePage() {
             options={[{ value: "", label: t("lang.auto") }, { value: "de", label: LANGUAGE_NAMES.de }, { value: "en", label: LANGUAGE_NAMES.en }]} />
         </Field>
       </Section>
+      <ThemeSection />
       <Section title={t("appearance.list.title")} icon="list" text={t("appearance.list.text")}>
         <Segmented<Preferences["density"]> name="density" label={t("appearance.density")} value={prefs.density} onChange={v => save({ density: v })}
           options={[{ value: "comfortable", label: t("appearance.comfortable") }, { value: "compact", label: t("appearance.compact") }]} />
@@ -448,6 +450,22 @@ export function AppearancePage() {
           options={[{ value: "0", label: t("word.off") }, ...(["5", "10", "20", "30"] as const).map(n => ({ value: n, label: t("appearance.seconds", { n }) }))]} />
       </Section>
     </SettingsPage>
+  );
+}
+
+/** Light, dark or the system's: per browser (lib/theme.ts), applied at once. */
+function ThemeSection() {
+  const t = useT();
+  const choice = useThemeChoice();
+  return (
+    <Section title={t("appearance.theme.title")} icon="sun" text={t("appearance.theme.text")}>
+      <Segmented<ThemeChoice> name="theme" label={t("appearance.theme")} value={choice} onChange={saveThemeChoice}
+        options={[
+          { value: "system", label: t("appearance.theme.system"), icon: "monitor" },
+          { value: "light", label: t("appearance.theme.light"), icon: "sun" },
+          { value: "dark", label: t("appearance.theme.dark"), icon: "moon" },
+        ]} />
+    </Section>
   );
 }
 

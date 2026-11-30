@@ -4,7 +4,9 @@ import { useConfirm, useToast } from "@/components/providers";
 import {
   Alert, Button, Chip, Dialog, EmptyState, Field, Input, Meter, PanelHead, Panel, Row, Rows, Spinner, Status,
 } from "@/components/ui";
+import { t as tAuth } from "@/features/auth/i18n";
 import { NewPasswordField } from "@/features/auth/PasswordStrength";
+import { SetupLinkShown, SetupModeField, type SetupMode } from "@/features/auth/SetupLink";
 import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import type { Domain, Limits, Mailbox } from "./types";
 import { t, useT } from "./i18n";
@@ -12,7 +14,8 @@ import { formatBytes, ofLimit, planOf, useLoad } from "./util";
 
 const GB = 1024 ** 3;
 
-type Edit = { kind: "new" } | { kind: "password"; m: Mailbox } | { kind: "quota"; m: Mailbox };
+type Edit = { kind: "new" } | { kind: "password"; m: Mailbox } | { kind: "quota"; m: Mailbox }
+  | { kind: "link"; email: string; url: string; renewed?: boolean };
 
 export function MailboxesTab({ domain, limits, onChange }: { domain: Domain; limits: Limits; onChange: () => void }) {
   const t = useT();
@@ -30,6 +33,13 @@ export function MailboxesTab({ domain, limits, onChange }: { domain: Domain; lim
       await api.patch(`/api/domains/${domain.id}/mailboxes/${m.id}`, { suspended: !m.suspended });
       toast(m.suspended ? t("mb.activeAgain") : t("mb.suspended"));
       changed();
+    } catch (e) { toast.error(e); }
+  };
+  // A new setup link for a mailbox without a password yet (the older one stops working).
+  const newLink = async (m: Mailbox) => {
+    try {
+      const r = await api.post<{ setupUrl: string }>(`/api/domains/${domain.id}/mailboxes/${m.id}/setup-link`);
+      setEdit({ kind: "link", email: m.email, url: r.setupUrl, renewed: true });
     } catch (e) { toast.error(e); }
   };
   const remove = async (m: Mailbox) => {
@@ -62,11 +72,13 @@ export function MailboxesTab({ domain, limits, onChange }: { domain: Domain; lim
                     : t("mb.used", { used: formatBytes(m.usedBytes) })}
                   {m.quotaBytes > 0 && <Meter value={m.usedBytes} max={m.quotaBytes} className="mt-sm" />}
                 </>}
-                aside={(m.suspended || m.isAdmin) ? <span className="btn-row">
+                aside={(m.suspended || m.isAdmin || m.setupPending) ? <span className="btn-row">
+                  {m.setupPending && <Status tone="warn">{tAuth("setupLink.pending")}</Status>}
                   {m.isAdmin && <Chip tone="admin">{t("role.admin")}</Chip>}
                   {m.suspended && <Status tone="danger">{t("mb.suspendedChip")}</Status>}
                 </span> : undefined}
                 actions={locked(m) ? undefined : <>
+                  {m.setupPending && domain.role !== "admin" && <Button square size="sm" icon="link" aria-label={tAuth("setupLink.newLink")} tooltip={tAuth("setupLink.newLink")} onClick={() => void newLink(m)} />}
                   <Button square size="sm" icon="key" aria-label={t("mb.resetPassword")} tooltip={t("mb.resetPassword")} onClick={() => setEdit({ kind: "password", m })} />
                   <Button square size="sm" icon="drive" aria-label={t("mb.quota")} tooltip={t("mb.quota")} onClick={() => setEdit({ kind: "quota", m })} />
                   {!m.isOwner && <Button square size="sm" icon={m.suspended ? "play" : "stop"} aria-label={m.suspended ? t("mb.unsuspend") : t("mb.suspend")} tooltip={m.suspended ? t("mb.unsuspend") : t("mb.suspend")} onClick={() => void suspend(m)} />}
@@ -77,7 +89,13 @@ export function MailboxesTab({ domain, limits, onChange }: { domain: Domain; lim
           </Rows>
         )}
       </div>
-      {edit?.kind === "new" && <NewMailbox domain={domain} limits={limits} onClose={() => setEdit(null)} onDone={changed} />}
+      {edit?.kind === "new" && <NewMailbox domain={domain} limits={limits} onClose={() => setEdit(null)} onDone={changed}
+        onLink={(email, url) => setEdit({ kind: "link", email, url })} />}
+      {edit?.kind === "link" && (
+        <Dialog open onClose={() => setEdit(null)} title={edit.renewed ? tAuth("setupLink.newLink") : tAuth("setupLink.title")}>
+          <SetupLinkShown url={edit.url} email={edit.email} onDone={() => setEdit(null)} />
+        </Dialog>
+      )}
       {edit?.kind === "password" && <PasswordDialog domain={domain} m={edit.m} onClose={() => setEdit(null)} />}
       {edit?.kind === "quota" && <QuotaDialog domain={domain} limits={limits} m={edit.m} onClose={() => setEdit(null)} onDone={changed} />}
     </Panel>
@@ -92,16 +110,24 @@ function quotaHint(limits: Limits, domain: Domain) {
   return domain.role === "owner" ? t("mb.quotaOwner", { max }) : t("mb.quotaAdmin", { max });
 }
 
-function NewMailbox({ domain, limits, onClose, onDone }: { domain: Domain; limits: Limits; onClose: () => void; onDone: () => void }) {
+/**
+ * A new mailbox. By default it gets no password from here: the answer
+ * carries a setup link for the person it is for, shown once (onLink); or an
+ * initial password they must change (docs/E2EE.md, "Account creation").
+ */
+function NewMailbox({ domain, limits, onClose, onDone, onLink }: {
+  domain: Domain; limits: Limits; onClose: () => void; onDone: () => void; onLink: (email: string, url: string) => void;
+}) {
   const t = useT();
   const toast = useToast();
   const [form, setForm] = useState({ localPart: "", displayName: "", password: "", quotaGB: "" });
+  const [mode, setMode] = useState<SetupMode>("link");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }));
   // The same rule as the server's (internal/auth/passwordpolicy.go), live.
-  const problem = checkPassword(form.password, [form.localPart, form.displayName]);
+  const problem = mode === "password" ? checkPassword(form.password, [form.localPart, form.displayName]) : null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (problem) return;
@@ -109,13 +135,14 @@ function NewMailbox({ domain, limits, onClose, onDone }: { domain: Domain; limit
     setFields({});
     setError(null);
     try {
-      await api.post(`/api/domains/${domain.id}/mailboxes`, {
-        localPart: form.localPart, displayName: form.displayName, password: form.password,
+      const m = await api.post<Mailbox & { setupUrl?: string }>(`/api/domains/${domain.id}/mailboxes`, {
+        localPart: form.localPart, displayName: form.displayName, setup: mode, ...(mode === "password" ? { password: form.password } : {}),
         quotaBytes: form.quotaGB ? Math.round(Number(form.quotaGB) * GB) : 0,
       });
       toast(t("mb.created"));
       onDone();
-      onClose();
+      if (m.setupUrl) onLink(m.email, m.setupUrl);
+      else onClose();
     } catch (err) {
       if (isApiError(err, "validation_failed")) setFields(err.fields);
       else setError(errorMessage(err));
@@ -130,9 +157,12 @@ function NewMailbox({ domain, limits, onClose, onDone }: { domain: Domain; limit
           <Input value={form.localPart} onChange={set("localPart")} placeholder="anna" autoFocus required autoCapitalize="off" spellCheck={false} />
         </Field>
         <Field label={t("mb.name")} hint={fields.displayName}><Input value={form.displayName} onChange={set("displayName")} placeholder="Anna Schmidt" /></Field>
-        <NewPasswordField label={t("mb.password")} required other value={form.password} problem={problem} error={fields.password}
-          hint={t("mb.passwordHint", { min: MIN_PASSWORD_LENGTH })}
-          onChange={v => { setForm(f => ({ ...f, password: v })); if (fields.password) setFields(({ password: _, ...rest }) => rest); }} />
+        <SetupModeField value={mode} onChange={setMode} />
+        {mode === "password" && (
+          <NewPasswordField label={t("mb.password")} required other value={form.password} problem={problem} error={fields.password}
+            hint={t("mb.passwordHint", { min: MIN_PASSWORD_LENGTH })}
+            onChange={v => { setForm(f => ({ ...f, password: v })); if (fields.password) setFields(({ password: _, ...rest }) => rest); }} />
+        )}
         <Field label={t("mb.quotaGb")} hint={fields.quotaBytes ?? quotaHint(limits, domain)}>
           <Input type="number" min="0.1" step="0.1" value={form.quotaGB} onChange={set("quotaGB")} placeholder={limits.maxQuotaBytes > 0 ? "1" : t("word.unlimited")} />
         </Field>

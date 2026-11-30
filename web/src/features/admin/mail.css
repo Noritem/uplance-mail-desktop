@@ -1,15 +1,26 @@
-.mq-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.mq-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13h); }
 .mq-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .mq-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .mq-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .mq-scroll { overflow-x: auto; max-width: 100%; }
+/* A wide table scrolls sideways: a soft edge shows on the side that has more
+   (the "local" covers hide it once that edge is reached). */
+.mq-scroll {
+  background:
+    linear-gradient(to right, var(--panel), var(--panel)) 0 0 / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--panel), var(--panel)) 100% 0 / 28px 100% no-repeat local,
+    linear-gradient(to right, rgb(var(--ink) / 0.14), transparent) 0 0 / 16px 100% no-repeat scroll,
+    linear-gradient(to left, rgb(var(--ink) / 0.14), transparent) 100% 0 / 16px 100% no-repeat scroll;
+}
+/* A table whose first column is a date or other short key: it stays on one line. */
+.mq-keycol td:first-child, .mq-keycol td.num { white-space: nowrap; }
 .mq-click { cursor: pointer; }
 .mq-click:hover td { background: var(--tint); }
-.mq-sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.mq-sub { color: var(--muted); font-size: var(--fs-12h); overflow-wrap: anywhere; }
 .mq-bars { display: flex; align-items: flex-end; gap: 3px; height: 72px; }
 .mq-bar { flex: 1; min-width: 3px; display: flex; flex-direction: column-reverse; border-radius: 2px; overflow: hidden; background: transparent; }
 .mq-bar i { display: block; width: 100%; }
-.mq-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 0.5rem; }
+.mq-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: var(--fs-12h); color: var(--muted); margin-top: 0.5rem; }
 .mq-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 0.35rem; }
 .mq-dnsbl { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto auto; gap: 0.5rem; align-items: center; }
 @media (max-width: 640px) { .mq-dnsbl { grid-template-columns: minmax(0, 1fr) 5rem auto; } }
@@ -45,3 +56,6 @@
 /* A long address in a section's text or hint (the ownership handover) wraps
    instead of running out of its card on a phone. */
 .dm-panels .section-head p, .dm-panels .section p.faint { overflow-wrap: break-word; }
+
+/* The first row never touches the filters above it (the phone filters stack and the rows rule zeroes the margin). */
+.dm-filters + .users-list { margin-top: 1rem; }

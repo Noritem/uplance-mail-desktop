@@ -1,7 +1,7 @@
 /* Two-factor authentication: the second sign-in step (MfaStep) and the
    enrollment dialogs in Settings (features/settings/TwoFactorSection). */
 
-.mfa-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.1rem; font-size: 13px; }
+.mfa-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.1rem; font-size: var(--fs-13); }
 
 /* The QR code is black on white whatever the theme: scanners need the contrast. */
 .tfa-qr { display: grid; justify-items: center; }

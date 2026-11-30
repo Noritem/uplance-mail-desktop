@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { EmptyState } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { addDays, DAY_MS, hm, layoutDay, onDay, sameDay, spansDays, startOfDay, startOfMonth, startOfWeek, type Placed } from "./dates";
+import { addDays, hm, layoutDay, onDay, sameDay, spansDays, startOfMonth, startOfWeek, wallFraction, type Placed } from "./dates";
 import { useT } from "./i18n";
 
 const HOUR = 48; // px per hour in the time grid
@@ -171,7 +171,7 @@ export function TimeGrid({ days, items, colorOf, onOpen, onCreate, onPickDay }: 
                   {hm(new Date(2000, 0, 1, 0, drag.a))}–{hm(new Date(2000, 0, 1, 0, drag.b))}
                 </div>
               )}
-              {sameDay(d, now) && <div className="tg-now" style={{ top: ((now.getTime() - startOfDay(now).getTime()) / DAY_MS) * 24 * HOUR }} />}
+              {sameDay(d, now) && <div className="tg-now" style={{ top: wallFraction(now) * 24 * HOUR }} />}
             </div>
           ))}
         </div>

@@ -4,11 +4,11 @@
 .dmarc-yes { color: var(--success); font-weight: 600; }
 .dmarc-no { color: var(--danger); font-weight: 600; }
 .dmarc-part { color: var(--warning); font-variant-numeric: tabular-nums; }
-.dmarc-ip { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.dmarc-ip { font-family: var(--font-mono); font-size: var(--fs-12h); overflow-wrap: anywhere; }
 .dmarc-explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
 .dmarc-explain > div { border: 1px solid var(--line); border-radius: var(--r-md); padding: 0.75rem 0.85rem; min-width: 0; }
 .dmarc-explain b { display: block; color: var(--strong); font-weight: 600; margin-bottom: 0.25rem; }
-.dmarc-explain p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.dmarc-explain p { margin: 0; color: var(--muted); font-size: var(--fs-13); line-height: 1.5; }
 .dmarc-code { font: 12.5px/1.5 var(--font-mono); background: var(--tint); border: 1px solid var(--line); border-radius: var(--r-md); padding: 0.5rem 0.65rem; overflow-wrap: anywhere; display: flex; gap: 0.5rem; align-items: start; justify-content: space-between; }
 .dmarc-code code { min-width: 0; }
 .dmarc-mailbox { display: flex; gap: 0.4rem; }

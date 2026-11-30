@@ -393,8 +393,11 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
     const a = document.createElement("a");
     a.href = url;
     a.download = "recovery-codes.txt";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    // Revoked a moment later: some browsers start the download after click() returns.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
     <Dialog open onClose={onClose} title={t("tfa.saveCodes")} className="tfa-dialog">

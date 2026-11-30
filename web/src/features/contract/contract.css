@@ -6,7 +6,7 @@
 .ct-card.auth-card { max-width: 40rem; min-width: 0; padding: 2.25rem 2.5rem; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
 .ct-card > * { min-width: 0; }
 .ct-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; color: var(--strong); overflow-wrap: anywhere; }
-.ct-lead { display: grid; gap: 0.35rem; margin-top: 0.6rem; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.ct-lead { display: grid; gap: 0.35rem; margin-top: 0.6rem; color: var(--muted); font-size: var(--fs-14h); line-height: 1.6; }
 .ct-lead p { margin: 0; }
 
 .ct-form { display: grid; gap: 1.15rem; min-width: 0; }
@@ -22,7 +22,7 @@
 .ct-option:has(input:focus-visible) { outline: 2px solid var(--line-focus); outline-offset: 2px; }
 .ct-option input { width: 18px; height: 18px; margin: 0.15rem 0 0; accent-color: var(--strong); cursor: pointer; }
 .ct-option b { display: block; font-weight: 500; color: var(--strong); overflow-wrap: anywhere; }
-.ct-option small { display: block; margin-top: 0.1rem; font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ct-option small { display: block; margin-top: 0.1rem; font-size: var(--fs-13); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .ct-date { margin-top: 0.15rem; }
 .ct-date input { max-width: 14rem; }
 .ct-set .check-line { min-height: 32px; align-items: center; color: var(--fg); }
@@ -32,9 +32,9 @@
 .ct-submit { margin-top: 0.25rem; }
 .ct-submit .btn { flex: 1; }
 
-.ct-muted { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.ct-muted { margin: 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
 .ct-muted a, .ct-links a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; }
-.ct-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; align-items: center; margin: 0; font-size: 13.5px; color: var(--faint); }
+.ct-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; align-items: center; margin: 0; font-size: var(--fs-13h); color: var(--faint); }
 @media (pointer: coarse) {
   .ct-muted a, .ct-links a { display: inline-flex; align-items: center; min-height: 44px; }
   .ct-option input { width: 22px; height: 22px; }
@@ -50,7 +50,7 @@
 }
 .ct-dl { display: grid; gap: 0.55rem; margin: 0; }
 .ct-dl > div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 0.15rem 1rem; }
-.ct-dl dt { color: var(--faint); font-size: 13.5px; }
+.ct-dl dt { color: var(--faint); font-size: var(--fs-13h); }
 .ct-dl dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
 .ct-review-actions { display: grid; gap: 0.6rem; }
 

@@ -51,7 +51,7 @@ export function ScheduledList({ toolbar, onEdit }: {
       toast(t("schedule.changed", { when: when(it.sendAt) }));
       scheduledChanged();
     } catch (e) {
-      throw new Error(isApiError(e, "already_sent") ? t("error.already_sent") : errorMessage(e));
+      throw new Error(isApiError(e, "already_sent") ? t("error.already_sent") : errorMessage(e), { cause: e });
     }
   };
 

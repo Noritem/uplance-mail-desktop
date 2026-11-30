@@ -32,6 +32,25 @@ export type DomainAdmin = {
   createdAt: string;
 };
 
+/** A pending invitation to administer a domain, as its inviter sees it (GET /api/domains/{id}/admins/invites). */
+export type DomainInvite = {
+  id: number;
+  email: string;
+  invitedBy: string;
+  createdAt: string;
+  expiresAt: string;
+};
+
+/** A pending invitation of the signed-in account (GET /api/domains/invites). */
+export type MyDomainInvite = {
+  id: number;
+  domainId: number;
+  domain: string;
+  domainDisplayName: string;
+  invitedBy: string;
+  expiresAt: string;
+};
+
 export type RecordStatus = "ok" | "warn" | "error" | "unknown" | "pending";
 
 export type DnsRecord = {
@@ -87,6 +106,8 @@ export type Mailbox = {
   isAdmin: boolean; // administrator of this domain
   createdAt: string;
   lastLoginAt: string | null;
+  /** Made with a setup link that was not used yet: no password so far. */
+  setupPending: boolean;
 };
 
 export type Alias = {

@@ -15,6 +15,7 @@ import { RequireStaff, type Perm } from "@/api";
 import { adminPage as page } from "./lazy";
 import { notificationAdminRoutes } from "./notifications/routes";
 import { adminNewsRoutes } from "./news/routes";
+import { adminJobsRoutes } from "./jobs/routes";
 
 const staff = (perm: Perm, el: ReactNode) => <RequireStaff perm={perm}>{el}</RequireStaff>;
 const admin = (el: ReactNode) => staff("admin", el);
@@ -45,5 +46,6 @@ export const adminRoutes: RouteObject[] = [
   { path: "/admin/discord", element: admin(page("DiscordAdminPage")) },
   ...notificationAdminRoutes,
   ...adminNewsRoutes,
+  ...adminJobsRoutes,
   { path: "/admin/audit", element: admin(page("AuditPage")) },
 ];

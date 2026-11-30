@@ -84,4 +84,6 @@ export type OutboundSpamSettings = {
   rejectDsn: boolean;
   /** Hours the sender of a held message may allow a review or withdraw it. */
   consentHours: number;
+  /** Days held mail waits for a decision before it is rejected automatically (1-90). */
+  heldMaxDays: number;
 };

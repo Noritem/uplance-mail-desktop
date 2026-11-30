@@ -1,13 +1,13 @@
 // How each compose window starts: new mail, reply / reply all / forward of
 // a message, or an existing draft.
 
-import { sanitizeQuoteHtml, SIG_SLOT } from "@/crypto/sanitize";
+import { roughText, SANITIZE_BUDGET_MS, sanitizeQuoteHtml, SanitizeTimeout, SIG_SLOT } from "@/crypto/sanitize";
 import type { AttItem, ComposeInit } from "./Compose";
 import type { Address, MessageDetail } from "./types";
 import type { FromHints } from "./fromIdentity";
 import { t } from "./i18n";
 import type { ReplyMode } from "./Reader";
-import { addressList, bodyHtml, escapeHtml, longDate, prefixSubject } from "./util";
+import { addressList, bodyHtml, escapeHtml, longDate, prefixSubject, textToHtml } from "./util";
 
 let nextKey = 1;
 
@@ -18,9 +18,17 @@ const SIG = `<div class="${SIG_SLOT}"></div>`;
  * A message's body for quoting in the editor, which is part of the app's own
  * document: the strict profile (no <style>, no classes, plain inline
  * styles), so a message cannot restyle the app or make it send requests.
+ * HTML whose sanitizing runs past SANITIZE_BUDGET_MS (crafted to be slow)
+ * is quoted as its plain text instead.
  */
 function quoted(d: MessageDetail): string {
-  return sanitizeQuoteHtml(bodyHtml(d));
+  const html = bodyHtml(d);
+  try {
+    return sanitizeQuoteHtml(html, { budgetMs: SANITIZE_BUDGET_MS });
+  } catch (e) {
+    if (e instanceof SanitizeTimeout) return textToHtml(d.text || roughText(html));
+    throw e;
+  }
 }
 
 export function newCompose(to: Address[] = [], more: { cc?: Address[]; subject?: string } = {}): ComposeInit {

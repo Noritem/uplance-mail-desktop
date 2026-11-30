@@ -4,8 +4,8 @@ import { HOSTER, LegalLayout, Loading, MailLink, OperatorAddress, Pending, SERVI
 import type { LegalInfo } from "./types";
 
 const STAND = {
-  de: "Stand: 28. November 2026 · Neu in dieser Fassung: neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
-  en: "Last updated: 28 November 2026 · New in this version: new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
+  de: "Stand: 29. November 2026 · Neu in dieser Fassung: genauere Angaben zum Passwort und zum Speicher im Browser; Bewerbungen über die Jobseite; seit 28. November neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
+  en: "Last updated: 29 November 2026 · New in this version: more precise wording on the password and on browser storage; job applications through the jobs page; since 28 November new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
 };
 
 // Every statement here must match what the server does (internal/logs, internal/auth,
@@ -13,7 +13,8 @@ const STAND = {
 // (logs.retention_days), activity log 90 days (logs.activity_retention_days), audit
 // log 12 months (store.AuditRetention), web sessions 30 days without activity,
 // backups 7 daily / 4 weekly / 6 monthly (UPLANCEMAIL_BACKUP_KEEP_*), support tickets
-// (internal/support/retention.go) spam 30 days, solved 12 months, idle 24 months.
+// (internal/support/retention.go) spam 30 days, solved 12 months, idle 24 months,
+// job applications (internal/jobs/retention.go) rejected 6 months, any 12 months.
 // Sealed storage: docs/E2EE.md (what the server always sees). Team roles and
 // what each sees: docs/TEAM.md. Aliases: internal/aliases (aliases_issued keeps
 // the bare address only). The RAM-only
@@ -106,7 +107,7 @@ function German({ info }: { info: LegalInfo }) {
       <p>
         Ihr Konto wird durch eine zufällig erzeugte, 34-stellige Kontonummer identifiziert; mit ihr und Ihrem Passwort melden Sie sich in der
         Weboberfläche an. Einen Namen müssen Sie nicht angeben. Wir speichern Ihre Kontonummer, Ihre E-Mail-Adresse(n), einen freiwilligen
-        Anzeigenamen, Ihr Passwort (nur als sicheren Hash), eine optionale Wiederherstellungsadresse sowie die Zeitpunkte der Registrierung
+        Anzeigenamen, einen aus Ihrem Passwort abgeleiteten Prüfwert (nie das Passwort selbst), eine optionale Wiederherstellungsadresse sowie die Zeitpunkte der Registrierung
         und der letzten Anmeldung. Dazu kommen Einstellungen, App-Passwörter (als Hash, mit Bezeichnung und Zeitpunkt der letzten Nutzung),
         Signaturen, Weiterleitungen, Filterregeln, gegebenenfalls Ihre eigenen Domains und – wenn Sie die Zwei-Faktor-Anmeldung nutzen – die
         dafür nötigen Schlüssel (den geheimen Schlüssel Ihrer Authentifizierungs-App, die öffentlichen Schlüssel Ihrer Passkeys,
@@ -199,6 +200,15 @@ function German({ info }: { info: LegalInfo }) {
         Anliegen bearbeiten kann (Art. 6 Abs. 1 lit. b und f DSGVO). Support-Anfragen werden – anders als Ihre E-Mails – nicht versiegelt; das
         Support-Team kann sie lesen. Wir löschen eine Anfrage 12 Monate nach ihrem Abschluss, als Spam erkannte Anfragen nach 30 Tagen und
         jede Anfrage spätestens 24 Monate nach der letzten Nachricht, auch wenn das Konto vorher gelöscht wurde.
+      </p>
+      <h3>Bewerbungen</h3>
+      <p>
+        Wenn Sie sich über unsere Jobseite (/jobs) bewerben, speichern wir Ihren Namen, Ihre E-Mail-Adresse, die angegebenen Links, Ihre
+        Nachricht, die Stelle und den Zeitpunkt sowie den Bearbeitungsstand und interne Notizen unseres Teams, um über Ihre Bewerbung zu
+        entscheiden und Ihnen zu antworten (Art. 6 Abs. 1 lit. b DSGVO, § 26 BDSG). Eine Datei laden Sie nicht hoch; Ihre IP-Adresse
+        speichern wir nicht. Bewerbungen werden nicht versiegelt und sind nur für die Administration lesbar. Wir löschen eine Bewerbung
+        6 Monate nach einer Absage und jede Bewerbung spätestens 12 Monate nach der letzten Änderung. Nach dem Absenden senden wir eine
+        automatische Eingangsbestätigung an die angegebene E-Mail-Adresse.
       </p>
 
       <h2>4. Verschlüsselte Speicherung und wer bei uns Zugriff hat</h2>
@@ -387,17 +397,21 @@ function German({ info }: { info: LegalInfo }) {
       <ul>
         <li><b>Sitzungs-Cookie</b> (<code>__Host-um_session</code>, unser eigenes, HttpOnly): hält Sie nach der Anmeldung angemeldet; gesetzt
           erst beim Anmelden, gelöscht beim Abmelden oder nach 30 Tagen ohne Aktivität.</li>
-        <li><b>Sprache und Anzeige</b> (lokaler Speicher <code>uplance-lang</code>, <code>uplance-effects</code>, Kalenderansicht): Ihre
-          gewählten Einstellungen; erst gespeichert, wenn Sie sie wählen, ohne Bezug zu Ihrer Person, bis Sie sie ändern oder den
-          Browserspeicher leeren.</li>
+        <li><b>Sprache und Anzeige</b> (lokaler Speicher <code>uplance-lang</code>, <code>uplance-effects</code>, Kalenderansicht
+          <code>calendar.view</code>, ausgeblendete Kalender <code>calendar.hidden</code>): Ihre gewählten Einstellungen; erst gespeichert,
+          wenn Sie sie wählen, ohne Bezug zu Ihrer Person, bis Sie sie ändern oder den Browserspeicher leeren.</li>
         <li><b>Entschlüsselung im Browser</b> (lokaler Speicher <code>uplance.v2.*</code>; Sitzungsspeicher <code>uplance.k.*</code>):
           Hinweise auf das Anmeldeverfahren Ihres Kontos und ein zufälliger Schlüssel, der Ihr entsperrtes Postfach beim Neuladen der Seite
           offen hält; der Sitzungsspeicher endet mit dem Tab bzw. beim Sperren.</li>
         <li><b>Ablauf in diesem Tab</b> (Sitzungsspeicher <code>uplance-chunk-reload</code>, <code>uplance.accountNumberLater</code>,
           <code>uplance.recoveryKeyLater</code>): der Zeitpunkt, zu dem die Seite nach einem Update einmal automatisch neu geladen wurde
-          (verhindert Endlosschleifen), und dass Sie einen Hinweis auf „Später“ gestellt haben; endet mit dem Tab.</li>
-        <li><b>Service Worker</b> (<code>/sw.js</code>): nur wenn Sie Push-Benachrichtigungen einschalten; er wird beim Abschalten bzw.
-          Abmelden wieder entfernt.</li>
+          (verhindert Endlosschleifen), und dass Sie einen Hinweis auf „Später“ gestellt haben; endet mit dem Tab. Ebenso
+          <code>uplance.termsNoticeHidden</code>: dass Sie den Hinweis auf geänderte Bedingungen für diesen Tab geschlossen haben.</li>
+        <li><b>Service Worker</b> (<code>/sw.js</code>) und lokaler Speicher <code>uplance.push.bound</code>: nur wenn Sie
+          Push-Benachrichtigungen einschalten; das Merkmal zeigt, dass das Abo dieses Browsers an Ihre Sitzung gebunden ist. Beides wird
+          beim Abschalten bzw. Abmelden wieder entfernt.</li>
+        <li><b>Nur für Administratoren</b> (lokaler Speicher <code>uplance.homePreview</code>): der ungespeicherte Entwurf der Startseite
+          für die Vorschau; wird nach einer Stunde nicht mehr verwendet.</li>
         <li><b>Zahlungsseite pay.uplance.email</b>: Cookies und lokaler Speicher von Stripe zur Betrugsvermeidung, nur wenn Sie dort eine
           Zahlung beginnen (Abschnitt 7).</li>
         <li><b>Registrierung</b>: Cloudflare Turnstile liest beim Registrieren Browsermerkmale aus, um automatisierte Anmeldungen zu
@@ -419,7 +433,7 @@ function German({ info }: { info: LegalInfo }) {
         Wir speichern Ihre Daten, solange Ihr Konto besteht. Wenn Sie Ihr Konto in den Einstellungen löschen, entfernen wir Postfach, E-Mails,
         Kontakte, Kalender, Einstellungen, Sitzungen, App-Passwörter und Push-Adressen und kündigen laufende kostenpflichtige Pläne.
         Protokolle laufen nach den in Abschnitt 3 genannten Fristen ab (das Prüfprotokoll auch über eine Kontolöschung hinaus),
-        Support-Anfragen und Meldungen nach den in Abschnitt 3 genannten Fristen, Mitteilungen über Entscheidungen nach 400 Tagen, die
+        Support-Anfragen, Bewerbungen und Meldungen nach den in Abschnitt 3 genannten Fristen, Mitteilungen über Entscheidungen nach 400 Tagen, die
         akzeptierte Fassung der Nutzungsbedingungen mit dem Konto, Widerrufs- und Kündigungserklärungen nach drei Jahren, Sicherungskopien
         mit dem Sicherungszyklus. Daten, die wir aus rechtlichen Gründen aufbewahren müssen, werden bis zum Ablauf der jeweiligen Frist
         gesperrt.
@@ -496,7 +510,7 @@ function English({ info }: { info: LegalInfo }) {
 
       <h2>What we process and why</h2>
       <ul>
-        <li><b>Account data</b> (account number, addresses, optional display name, password hash, optional recovery address, sign-up and last sign-in time, settings, app passwords, two-factor keys) – to provide the service (Art. 6(1)(b) GDPR).</li>
+        <li><b>Account data</b> (account number, addresses, optional display name, a check value derived from your password (never the password itself), optional recovery address, sign-up and last sign-in time, settings, app passwords, two-factor keys) – to provide the service (Art. 6(1)(b) GDPR).</li>
         <li><b>Web sessions</b> (a hash of the session cookie, start, last activity, browser identifier; no IP address) – deleted on sign-out or after 30 days without activity.</li>
         <li><b>Mail content and metadata</b> (messages, attachments, sender, recipients, subject, times, delivery status) – to deliver and store your mail (Art. 6(1)(b)). We do not use your mail for ads or profiling.</li>
         <li><b>Contacts and calendars</b> – only to provide them to you, also via CardDAV/CalDAV (Art. 6(1)(b)).</li>
@@ -609,6 +623,15 @@ function English({ info }: { info: LegalInfo }) {
         requests.
       </p>
 
+      <h2>Job applications</h2>
+      <p>
+        If you apply through our jobs page (/jobs), we store your name, e-mail address, the links you give, your message, the position and
+        the time, plus the review status and internal notes of our team, to decide on your application and answer you (Art. 6(1)(b) GDPR,
+        Section 26 BDSG). You upload no file, and we do not store your IP address. Applications are not sealed and are readable only by
+        the administration. We delete an application 6 months after a rejection and any application at the latest 12 months after its
+        last change. After you apply, we send an automatic confirmation of receipt to the e-mail address you gave.
+      </p>
+
       <h2>Backups, cookies and local storage, no tracking</h2>
       <p>
         We back up the database and all mail daily; backups are encrypted before they leave the server and are stored at {HOSTER.en}.
@@ -623,10 +646,11 @@ function English({ info }: { info: LegalInfo }) {
       </p>
       <ul>
         <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity.</li>
-        <li><b>Language and display</b> (local storage <code>uplance-lang</code>, <code>uplance-effects</code>, calendar view): your chosen settings, stored only once you choose them.</li>
+        <li><b>Language and display</b> (local storage <code>uplance-lang</code>, <code>uplance-effects</code>, calendar view <code>calendar.view</code>, hidden calendars <code>calendar.hidden</code>): your chosen settings, stored only once you choose them.</li>
         <li><b>Decryption in the browser</b> (local storage <code>uplance.v2.*</code>, session storage <code>uplance.k.*</code>): the sign-in scheme of your account and a random key that keeps your unlocked mailbox open across a reload; session storage ends with the tab or when you lock.</li>
-        <li><b>This tab only</b> (session storage <code>uplance-chunk-reload</code>, <code>uplance.accountNumberLater</code>, <code>uplance.recoveryKeyLater</code>): when the page last reloaded itself after an update (prevents loops) and that you chose "Later" on a reminder; ends with the tab.</li>
-        <li><b>Service worker</b> (<code>/sw.js</code>): only if you turn on push notifications; removed when you turn them off or sign out.</li>
+        <li><b>This tab only</b> (session storage <code>uplance-chunk-reload</code>, <code>uplance.accountNumberLater</code>, <code>uplance.recoveryKeyLater</code>): when the page last reloaded itself after an update (prevents loops) and that you chose "Later" on a reminder; ends with the tab. Likewise <code>uplance.termsNoticeHidden</code>: that you closed the notice about changed terms for this tab.</li>
+        <li><b>Service worker</b> (<code>/sw.js</code>) and local storage <code>uplance.push.bound</code>: only if you turn on push notifications; the flag records that this browser's subscription is bound to your session. Both are removed when you turn them off or sign out.</li>
+        <li><b>Administrators only</b> (local storage <code>uplance.homePreview</code>): the unsaved homepage draft for the preview; no longer used after one hour.</li>
         <li><b>Payment page</b>: Stripe's cookies and local storage for fraud prevention, only when you start a payment there.</li>
         <li><b>Sign-up</b>: Cloudflare Turnstile reads browser features to detect automated sign-ups; it loads only once you start signing up.</li>
       </ul>

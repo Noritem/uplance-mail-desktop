@@ -12,10 +12,10 @@
 .adm-tabs li { flex: none; }
 .adm-tabs a {
   display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px;
-  color: #a1a1a1; font: 400 13px/1 var(--font-sans); white-space: nowrap; text-decoration: none;
+  color: var(--muted); font: 400 13px/1 var(--font-sans); white-space: nowrap; text-decoration: none;
 }
-.adm-tabs a:hover { color: #ededed; background: rgba(255, 255, 255, 0.04); text-decoration: none; }
-.adm-tabs a[aria-current="page"] { color: #ededed; font-weight: 500; background: rgba(255, 255, 255, 0.07); }
+.adm-tabs a:hover { color: var(--strong); background: var(--tint); text-decoration: none; }
+.adm-tabs a[aria-current="page"] { color: var(--strong); font-weight: 500; background: var(--tint-hi); }
 .adm-tabs a:focus-visible { outline: 2px solid var(--line-focus); outline-offset: -2px; }
 /* Under the row the title needs less air than at the top of a page. */
 .adm-tabs + .page-title { margin-bottom: 1.5rem; }

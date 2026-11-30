@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { Brand } from "@/components/shell";
 import { Icon } from "@/components/ui";
 import { ContractLinks } from "@/features/contract/ContractLinks";
 import { LegalLinks } from "@/features/legal/LegalLinks";
@@ -53,7 +54,7 @@ export function StatusPage() {
       <title>{t("status.metaTitle")}</title>
       <div className="home-rest st-rest">
         <header className="st-head">
-          <Link to="/" className="home-mark" aria-label={t("status.home")}><Icon name="logo" /></Link>
+          <Brand />
           <h1 className="st-title">{t("status.title")}</h1>
           <p className="home-lead">{t("status.lead")}</p>
         </header>

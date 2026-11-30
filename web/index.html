@@ -5,17 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="%DESCRIPTION%">
 <title>%BRAND%</title>
-<meta name="color-scheme" content="dark">
-<!-- The app is always dark: data-theme="dark" above is fixed. Name and description are filled from src/lib by vite.config.ts. -->
+<meta name="color-scheme" content="dark light">
+<!-- Name and description are filled from src/lib by vite.config.ts. -->
 <!-- The server replaces the next comment with theme-color and the route's Open Graph / Twitter card tags (internal/httpapi/spa.go). -->
 <!--social-meta-->
+<!-- Before anything paints: the theme saved in this browser ("light" | "dark"; none = the system's) goes onto data-theme, so there is no flash (src/lib/theme.ts keeps it current). The server allows this one inline script by its hash (spa.go appCSP). -->
+<script>(function(){var t;try{t=localStorage.getItem("uplance-theme")}catch(e){}if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-theme",t);var m=t==="light"&&document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#f3f3f4")})()</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<!-- With JavaScript off (e.g. Tor Browser's "Safest" level) only the note below shows. A static style block: the CSP allows inline styles, never inline scripts. -->
+<!-- With JavaScript off (e.g. Tor Browser's "Safest" level) only the note below shows. A static style block (always dark: without JavaScript there is no theme to read). -->
 <noscript><style>
 @font-face { font-family: "Inter"; src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 html, body { margin: 0; min-height: 100%; background: #000; color: #ededed; }

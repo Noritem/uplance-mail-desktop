@@ -7,7 +7,7 @@ import { finishSignIn, type Step } from "@/crypto/unlock";
 import { useT } from "./i18n";
 import { StepLine } from "./StepLine";
 import type { MfaChallenge } from "./types";
-import { legacyRpId, legacySignInURL, useLegacyPasskeys } from "./legacyPasskey";
+import { legacyRpId, legacySignInURL } from "./legacyPasskey";
 import { getPasskey, passkeyProblem, passkeysSupported } from "./webauthn";
 import "./twofa.css";
 
@@ -40,9 +40,8 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
-  // The passkey prompt named the former web address (legacyPasskey.ts).
-  const [usedLegacy, setUsedLegacy] = useState(false);
-  const legacy = useLegacyPasskeys();
+  // The former web address the passkey prompt named (legacyPasskey.ts).
+  const [usedLegacy, setUsedLegacy] = useState<string | null>(null);
   const toast = useToast();
   const t = useT();
 
@@ -66,13 +65,13 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
     }
   }
 
-  async function usePasskey() {
+  async function signInWithPasskey() {
     setBusy(true);
     setError(null);
     try {
       const { publicKey } = await api.post<{ publicKey: Record<string, unknown> }>("/api/auth/mfa/passkey/begin", { mfaToken: challenge.mfaToken });
       const old = legacyRpId(publicKey);
-      setUsedLegacy(!!old);
+      setUsedLegacy(old);
       const credential = await getPasskey(publicKey);
       const session = await finishSignIn(await api.post<SessionInfo>("/api/auth/mfa/passkey/finish", { mfaToken: challenge.mfaToken, credential }), setStep);
       if (old) toast(t("legacy.suggest", { old, host: location.hostname }));
@@ -102,10 +101,14 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
     ? t.rich("mfa.elsewhere", { hosts: <b>{challenge.passkeyHosts.join(", ")}</b> })
     : null;
 
-  // A passkey of the former web address did not work in this browser (no
-  // Related Origin Requests): its sign-in still opens there once.
-  const fallback = legacy.host && legacy.origin && (usedLegacy || !passkeysSupported())
-    ? <p className="muted">{t.rich("legacy.fallback", { host: legacy.host, link: s => <a href={legacySignInURL(legacy.origin!)}>{s}</a> })}</p>
+  // A passkey of a former web address did not work in this browser (no
+  // Related Origin Requests): its sign-in still opens there once. Only the
+  // addresses this account has passkeys for.
+  const legacyHosts = usedLegacy ? [usedLegacy] : passkeysSupported() ? [] : (challenge.legacyPasskeyHosts ?? []);
+  const fallback = legacyHosts.length > 0
+    ? <>{legacyHosts.map(host => (
+      <p key={host} className="muted">{t.rich("legacy.fallback", { host, link: s => <a href={legacySignInURL(host)}>{s}</a> })}</p>
+    ))}</>
     : null;
 
   if (!method) {
@@ -130,7 +133,7 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
       {notice && !error && <Alert tone="info" icon="circle-check">{notice}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
       {method === "passkey" ? (
-        <Button variant="primary" block icon="key" loading={busy} onClick={() => void usePasskey()}>{t("mfa.usePasskey")}</Button>
+        <Button variant="primary" block icon="key" loading={busy} onClick={() => void signInWithPasskey()}>{t("mfa.usePasskey")}</Button>
       ) : (
         <form onSubmit={submitCode} className="stack">
           {method === "totp" ? (

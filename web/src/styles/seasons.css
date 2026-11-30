@@ -9,8 +9,8 @@
 
 /* As tall as the largest viewport (lvh), so a phone's toolbar sliding in and
    out while the page scrolls neither stretches them nor restarts the scene. */
-.fx-canvas { position: fixed; top: 0; left: 0; z-index: -1; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; }
-.fx-front { z-index: 30; }
+.fx-canvas { position: fixed; top: 0; left: 0; z-index: var(--z-under); width: 100%; height: 100vh; height: 100lvh; pointer-events: none; }
+.fx-front { z-index: var(--z-under); } /* behind the content: leaves and snow never cross text or links */
 /* On a phone the panels fill the screen, so whatever floats in front of them
    would float over text (the "stray dash" of a leaf seen edge-on): the front
    layers stay on wider screens. BackgroundEffects skips drawing the canvas too. */
@@ -23,7 +23,14 @@
    (the brand and the legal links around a sign-in card) gets a dark halo so
    flakes, sparks and fireworks behind it never cost contrast. */
 :root[data-fx3d] .fx-rays { display: none; }
-:root[data-season] :is(.auth, .landing) :is(.brand, .legal-links) { text-shadow: 0 0 3px #000, 0 0 10px #000, 0 0 18px rgba(0, 0, 0, 0.9); }
+:root[data-season] :is(.auth, .landing) :is(.brand, .legal-links) { text-shadow: 0 0 3px var(--halo), 0 0 10px var(--halo), 0 0 18px var(--halo-soft); }
+
+/* The sign-in, legal and landing pages stand on plain black: the particles and
+   decorations stay, but the colour wash behind them (a tint, not a scene
+   element) is off there. Summer's sun and Halloween's moon are drawn in that
+   background, so those two only get a fainter canvas. */
+:root:is([data-season="christmas"], [data-season="winter"], [data-season="newyear"], [data-season="spring"], [data-season="autumn"]):has(.auth, .landing) .fx-canvas:not(.fx-front) { background: none; }
+:root:is([data-season="summer"], [data-season="halloween"]):has(.auth, .landing) .fx-canvas:not(.fx-front) { opacity: 0.55; }
 
 /* ── Accent tints ─────────────────────────────────────────────────────────── */
 
@@ -35,15 +42,15 @@
 :root[data-season="autumn"] { --season: #f59a2b; --season-hi: #ffb65a; --season-ink: #221000; --season-glow: rgba(245, 154, 43, 0.42); }
 :root[data-season="halloween"] { --season: #ff8a1f; --season-hi: #ffa64d; --season-ink: #1f0d00; --season-glow: rgba(255, 138, 31, 0.5); --eave: 6px; }
 
-:root[data-season] .sb-item[aria-current]::before { background: var(--season, #ededed); box-shadow: 0 0 10px var(--season-glow, transparent); }
-:root[data-season] .sb-item[aria-current] .i { color: var(--season-hi, #ededed); }
-:root[data-season] .sb-badge { background: var(--season, #ededed); color: var(--season-ink, #000); box-shadow: 0 0 12px -1px var(--season-glow, transparent); }
+:root[data-season] .sb-item[aria-current]::before { background: var(--season, var(--strong)); box-shadow: 0 0 10px var(--season-glow, transparent); }
+:root[data-season] .sb-item[aria-current] .i { color: var(--season-hi, var(--strong)); }
+:root[data-season] .sb-badge { background: var(--season, var(--strong)); color: var(--season-ink, var(--on-accent)); box-shadow: 0 0 12px -1px var(--season-glow, transparent); }
 :root[data-season] .mc-item.is-unread::before { background: var(--season, var(--strong)); }
 :root[data-season] .term-tabs button[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--season, var(--strong)); }
 :root[data-season] .sb .sb-compose { position: relative; box-shadow: 0 8px 22px -12px var(--season-glow, transparent); }
 :root[data-season] :is(.input, .field input, .field select, .field textarea):focus {
-  border-color: color-mix(in srgb, var(--season, #3a3a3a) 55%, #3a3a3a);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--season, #ededed) 16%, transparent);
+  border-color: color-mix(in srgb, var(--season, var(--line-strong)) 55%, var(--line-strong));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--season, var(--strong)) 16%, transparent);
 }
 :root[data-season="spring"] .sb-item[aria-current]::before { background: linear-gradient(#ff8fb8, #6fcf7f); }
 
@@ -61,17 +68,17 @@
   background:
     radial-gradient(46% 40% at 0% 0%, rgba(214, 40, 57, 0.13), transparent 72%),
     radial-gradient(50% 46% at 100% 100%, rgba(22, 160, 88, 0.1), transparent 72%),
-    rgba(0, 0, 0, 0.86);
+    rgb(var(--frame-rgb) / 0.86);
 }
-:root[data-season="christmas"] .sb { background: linear-gradient(180deg, rgba(214, 40, 57, 0.14), rgba(214, 40, 57, 0) 34%, rgba(22, 160, 88, 0.07)), var(--fx-sb, rgba(10, 10, 10, 0.86)); }
+:root[data-season="christmas"] .sb { background: linear-gradient(180deg, rgba(214, 40, 57, 0.14), rgba(214, 40, 57, 0) 34%, rgba(22, 160, 88, 0.07)), var(--fx-sb, rgb(var(--side-rgb) / 0.86)); }
 
 :root[data-season="winter"] .fx-canvas:not(.fx-front) {
   background:
     radial-gradient(70vmax 50vmax at 50% -10%, rgba(80, 150, 255, 0.16), transparent 70%),
     linear-gradient(to top, rgba(70, 120, 200, 0.24), transparent 50%);
 }
-:root[data-season="winter"] .main { background: radial-gradient(60% 46% at 100% 0%, rgba(100, 170, 255, 0.1), transparent 72%), rgba(0, 0, 0, 0.84); }
-:root[data-season="winter"] .sb { background: linear-gradient(180deg, rgba(100, 170, 255, 0.1), transparent 36%), var(--fx-sb, rgba(10, 10, 10, 0.88)); }
+:root[data-season="winter"] .main { background: radial-gradient(60% 46% at 100% 0%, rgba(100, 170, 255, 0.1), transparent 72%), rgb(var(--frame-rgb) / 0.84); }
+:root[data-season="winter"] .sb { background: linear-gradient(180deg, rgba(100, 170, 255, 0.1), transparent 36%), var(--fx-sb, rgb(var(--side-rgb) / 0.88)); }
 :root[data-season="winter"] :is(.sb, .main, .auth-card, .landing-card) { border-color: #1d2733; }
 
 :root[data-season="newyear"] .fx-canvas:not(.fx-front) {
@@ -79,8 +86,8 @@
     radial-gradient(60vmax 44vmax at 50% 0%, rgba(110, 90, 255, 0.13), transparent 70%),
     linear-gradient(to top, rgba(246, 201, 69, 0.08), transparent 40%);
 }
-:root[data-season="newyear"] .main { background: radial-gradient(50% 40% at 50% 0%, rgba(246, 201, 69, 0.09), transparent 72%), rgba(0, 0, 0, 0.72); }
-:root[data-season="newyear"] .sb { background: linear-gradient(180deg, rgba(246, 201, 69, 0.09), transparent 34%), var(--fx-sb, rgba(10, 10, 10, 0.84)); }
+:root[data-season="newyear"] .main { background: radial-gradient(50% 40% at 50% 0%, rgba(246, 201, 69, 0.09), transparent 72%), rgb(var(--frame-rgb) / 0.72); }
+:root[data-season="newyear"] .sb { background: linear-gradient(180deg, rgba(246, 201, 69, 0.09), transparent 34%), var(--fx-sb, rgb(var(--side-rgb) / 0.84)); }
 
 :root[data-season="spring"] .fx-canvas:not(.fx-front) {
   background:
@@ -91,9 +98,9 @@
   background:
     radial-gradient(46% 40% at 0% 0%, rgba(255, 130, 175, 0.1), transparent 72%),
     radial-gradient(50% 46% at 100% 100%, rgba(90, 200, 120, 0.08), transparent 72%),
-    rgba(0, 0, 0, 0.82);
+    rgb(var(--frame-rgb) / 0.82);
 }
-:root[data-season="spring"] .sb { background: linear-gradient(180deg, rgba(255, 130, 175, 0.1), transparent 34%, rgba(90, 200, 120, 0.06)), var(--fx-sb, rgba(10, 10, 10, 0.88)); }
+:root[data-season="spring"] .sb { background: linear-gradient(180deg, rgba(255, 130, 175, 0.1), transparent 34%, rgba(90, 200, 120, 0.06)), var(--fx-sb, rgb(var(--side-rgb) / 0.88)); }
 
 :root[data-season="summer"] .fx-canvas:not(.fx-front) {
   background:
@@ -101,9 +108,9 @@
     radial-gradient(circle 52vmax at 100% 0%, rgba(255, 180, 70, 0.32), rgba(255, 130, 40, 0.09) 48%, transparent 72%),
     linear-gradient(to top, rgba(255, 150, 60, 0.1), transparent 40%);
 }
-:root[data-season="summer"] .main { background: radial-gradient(72% 62% at 100% 0%, rgba(255, 184, 76, 0.17), transparent 72%), rgba(0, 0, 0, 0.84); }
-:root[data-season="summer"] .sb { background: linear-gradient(200deg, rgba(255, 184, 76, 0.1), transparent 40%), var(--fx-sb, rgba(10, 10, 10, 0.88)); }
-:root[data-season="summer"] :is(.auth-card, .landing-card) { background: radial-gradient(70% 60% at 100% 0%, rgba(255, 184, 76, 0.1), transparent 72%), #0a0a0a; }
+:root[data-season="summer"] .main { background: radial-gradient(72% 62% at 100% 0%, rgba(255, 184, 76, 0.17), transparent 72%), rgb(var(--frame-rgb) / 0.84); }
+:root[data-season="summer"] .sb { background: linear-gradient(200deg, rgba(255, 184, 76, 0.1), transparent 40%), var(--fx-sb, rgb(var(--side-rgb) / 0.88)); }
+:root[data-season="summer"] :is(.auth-card, .landing-card) { background: radial-gradient(70% 60% at 100% 0%, rgba(255, 184, 76, 0.1), transparent 72%), var(--panel); }
 
 :root[data-season="autumn"] .fx-canvas:not(.fx-front) {
   background:
@@ -114,9 +121,9 @@
   background:
     radial-gradient(48% 42% at 100% 0%, rgba(245, 140, 40, 0.11), transparent 72%),
     radial-gradient(50% 46% at 0% 100%, rgba(170, 50, 30, 0.1), transparent 72%),
-    rgba(0, 0, 0, 0.82);
+    rgb(var(--frame-rgb) / 0.82);
 }
-:root[data-season="autumn"] .sb { background: linear-gradient(180deg, rgba(245, 140, 40, 0.1), transparent 36%, rgba(170, 50, 30, 0.08)), var(--fx-sb, rgba(10, 10, 10, 0.88)); }
+:root[data-season="autumn"] .sb { background: linear-gradient(180deg, rgba(245, 140, 40, 0.1), transparent 36%, rgba(170, 50, 30, 0.08)), var(--fx-sb, rgb(var(--side-rgb) / 0.88)); }
 
 :root[data-season="halloween"] .fx-canvas:not(.fx-front) {
   background:
@@ -129,9 +136,9 @@
   background:
     radial-gradient(50% 44% at 100% 0%, rgba(140, 70, 220, 0.14), transparent 72%),
     radial-gradient(52% 46% at 0% 100%, rgba(255, 120, 30, 0.11), transparent 72%),
-    rgba(0, 0, 0, 0.8);
+    rgb(var(--frame-rgb) / 0.8);
 }
-:root[data-season="halloween"] .sb { background: linear-gradient(180deg, rgba(140, 70, 220, 0.13), transparent 36%, rgba(255, 120, 30, 0.08)), var(--fx-sb, rgba(10, 10, 10, 0.86)); }
+:root[data-season="halloween"] .sb { background: linear-gradient(180deg, rgba(140, 70, 220, 0.13), transparent 36%, rgba(255, 120, 30, 0.08)), var(--fx-sb, rgb(var(--side-rgb) / 0.86)); }
 
 /* ── Room for what hangs from the top of the mail client's panel ─────────── */
 
@@ -141,7 +148,7 @@
 :root[data-season="christmas"] .landing-card { padding-top: calc(3rem + 10px); }
 @media (max-width: 900px) {
   /* The drawer slides over the page: it stays solid, as in the plain design. */
-  :root[data-season] { --fx-sb: #0a0a0a; }
+  :root[data-season] { --fx-sb: var(--panel); }
   /* The sticky menu button starts below what hangs from the panel's top edge. */
   :root[data-season] .menu-btn-floating { margin-top: calc(12px + var(--eave, 0px)); margin-bottom: calc(-40px - var(--eave, 0px)); }
   :root[data-season="christmas"] .app { padding-top: max(16px, env(safe-area-inset-top)); }
@@ -156,9 +163,9 @@
 :root[data-season] .sb::before { border-top-right-radius: 13px; }
 :root:is([data-season="christmas"], [data-season="winter"], [data-season="halloween"]) .sb::before { content: none; }
 
-.fx-deco { position: absolute; inset: -1px; z-index: 2; display: block; pointer-events: none; }
+.fx-deco { position: absolute; inset: -1px; z-index: var(--z-raise); display: block; pointer-events: none; }
 .fx-deco svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.fx-deco-main { z-index: 3; }
+.fx-deco-main { z-index: var(--z-raise-2); }
 
 .brand-mark { position: relative; display: inline-flex; flex: none; }
 .fx-logo-acc {
@@ -245,9 +252,9 @@
 
 .fx-greeting {
   display: inline-flex; align-items: center; gap: 0.45rem; margin: 0; padding: 0.3rem 0.8rem 0.3rem 0.5rem; border-radius: 9999px;
-  border: 1px solid color-mix(in srgb, var(--season, #2e2e2e) 50%, #1f1f1f);
-  background: color-mix(in srgb, var(--season, #0a0a0a) 11%, #0a0a0a);
-  font: 500 12.5px/1.35 var(--font-sans); color: #ededed; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--season, var(--line-hover)) 50%, var(--line));
+  background: color-mix(in srgb, var(--season, var(--panel)) 11%, var(--panel));
+  font: 500 12.5px/1.35 var(--font-sans); color: var(--strong); white-space: nowrap;
 }
 :root[data-season="christmas"] .fx-greeting {
   border-color: transparent;
@@ -268,7 +275,7 @@
 
 /* overflow-x: clip keeps the edge pines (centred on their spot) inside the
    window, and leaves the drift's shadow above the box alone. */
-.fx-ground { position: fixed; left: 0; right: 0; bottom: 0; z-index: -1; height: clamp(110px, 20vh, 200px); pointer-events: none; overflow-x: clip; }
+.fx-ground { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-under); height: clamp(110px, 20vh, 200px); pointer-events: none; overflow-x: clip; }
 .fx-hill { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fx-hill-back path { fill: url(#fx-hillfar); stroke: rgba(190, 215, 250, 0.16); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .fx-hill-mid path { fill: #8fa6c4; opacity: 0.55; }
@@ -277,7 +284,7 @@
 .fx-pine svg { display: block; height: 100%; width: auto; }
 @media (max-width: 700px) { .fx-pine-inner { display: none; } }
 .fx-sill { display: none; position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; filter: drop-shadow(0 -1px 2px rgba(0, 12, 30, 0.5)); }
-body:has(.app) .fx-ground { z-index: 31; height: 15px; }
+body:has(.app) .fx-ground { z-index: var(--z-ground); height: 15px; }
 body:has(.app) .fx-ground > :not(.fx-sill) { display: none; }
 body:has(.app) .fx-sill { display: block; }
 :root[data-season="winter"] .fx-ground { filter: saturate(1.5) brightness(0.92); }
@@ -287,7 +294,7 @@ body:has(.app) .fx-sill { display: block; }
 
 /* The wheel is far wider than a phone: it turns inside a window-sized box
    that clips it, so it can never widen the page. */
-.fx-rays { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.fx-rays { position: fixed; inset: 0; z-index: var(--z-under); overflow: hidden; pointer-events: none; }
 .fx-rays > i {
   position: absolute; right: -530px; top: -550px; width: 1200px; height: 1200px; border-radius: 50%;
   -webkit-mask-image: radial-gradient(circle closest-side, #000 0%, rgba(0, 0, 0, 0.55) 34%, transparent 100%);
@@ -302,7 +309,7 @@ body:has(.app) .fx-sill { display: block; }
     rgba(255, 204, 110, 0) 53deg, rgba(255, 214, 130, 0.2) 56deg, rgba(255, 204, 110, 0) 60deg);
 }
 
-.fx-flare { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; mix-blend-mode: screen; }
+.fx-flare { position: fixed; inset: 0; z-index: var(--z-under); overflow: hidden; pointer-events: none; mix-blend-mode: screen; }
 .fx-flare i { position: absolute; border-radius: 50%; translate: 50% -50%; }
 .fx-flare i:nth-child(1) { right: 12%; top: 16%; width: 54px; height: 54px; background: radial-gradient(circle, rgba(255, 196, 92, 0.05) 55%, rgba(255, 196, 92, 0.16) 66%, transparent 72%); }
 .fx-flare i:nth-child(2) { right: 20%; top: 26%; width: 22px; height: 22px; background: radial-gradient(circle, rgba(140, 220, 255, 0.2), transparent 70%); }
@@ -314,7 +321,7 @@ body:has(.app) .fx-sill { display: block; }
       Each bank is twice the window wide and repeats halfway, so sliding it by
       half its width loops without a seam. ───────────────────────────────── */
 
-.fx-fog { position: fixed; left: 0; right: 0; bottom: 0; z-index: -1; height: 64vh; overflow: hidden; pointer-events: none; }
+.fx-fog { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-under); height: 64vh; overflow: hidden; pointer-events: none; }
 .fx-fog i { position: absolute; left: 0; bottom: 0; width: 200%; height: 100%; animation: fx-drift 80s linear infinite; }
 .fx-fog i:nth-child(1) {
   background:
@@ -331,7 +338,7 @@ body:has(.app) .fx-sill { display: block; }
     radial-gradient(ellipse 19% 30% at 68% 96%, rgba(112, 64, 190, 0.34), transparent 70%),
     radial-gradient(ellipse 15% 26% at 92% 92%, rgba(255, 140, 50, 0.24), transparent 70%);
 }
-.fx-fog-front { z-index: 30; height: 34vh; opacity: 0.3; }
+.fx-fog-front { z-index: var(--z-fog); height: 34vh; opacity: 0.3; }
 .fx-fog-front i { animation-duration: 100s; }
 @keyframes fx-drift { to { transform: translateX(-50%); } }
 
@@ -339,7 +346,7 @@ body:has(.app) .fx-sill { display: block; }
       shaders, as soft gradients the compositor drifts. Wider than the window,
       clipped by their fixed box, so they never widen the page. ───────────── */
 
-.fx-lite { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.fx-lite { position: fixed; inset: 0; z-index: var(--z-under); overflow: hidden; pointer-events: none; }
 .fx-lite i { position: absolute; display: block; will-change: transform; }
 
 /* Stars: a faint band of nebula across the sky, turning very slowly. */
@@ -404,4 +411,34 @@ body:has(.app) .fx-sill { display: block; }
 /* Decorations never cover text or controls: the layers that used to float in
    front of the page (snow, lens flare, fog, the window sill) sit behind the
    panels; they show in the gaps and faintly through the main panel. */
-.fx-front, .fx-flare, .fx-fog-front, body:has(.app) .fx-ground { z-index: -1; }
+.fx-front, .fx-flare, .fx-fog-front, body:has(.app) .fx-ground { z-index: var(--z-under); }
+
+/* ── The light theme: the same looks on a near-white page. The washes and
+      frames already follow the theme's tokens; what is left are the few
+      colours made for a dark backdrop. The light of the snowy and starry
+      scenes (snow, sparks, stars) adds to what is behind it and all but
+      disappears on white, so their canvas is deepened a little; leaves,
+      petals and the decorations on the panels (snow caps, lights, holly,
+      cobwebs) keep their own colours. ──────────────────────────────────── */
+
+/* Icons of the current page in the season's colour, dark enough to read. */
+:root[data-theme="light"][data-season] { --season-hi: color-mix(in srgb, var(--season) 60%, #18181b); }
+:root[data-theme="light"][data-season="winter"] :is(.sb, .main, .auth-card, .landing-card) { border-color: #d3dfec; }
+:root[data-theme="light"][data-season="christmas"] .fx-greeting {
+  background: linear-gradient(#fdf3f3, #f2f9f4) padding-box, linear-gradient(100deg, #e5343f, #f6c945 50%, #2fbf71) border-box;
+}
+:root[data-theme="light"]:is([data-season="christmas"], [data-season="winter"], [data-season="newyear"], [data-season="stars"]) .fx-canvas { filter: brightness(0.82) saturate(1.3) contrast(1.1); }
+:root[data-theme="light"] .fx-lite { filter: saturate(1.4); opacity: 0.8; }
+/* Cobwebs and frost in pale strokes vanish on white: drawn in grey-violet and steel blue. */
+:root[data-theme="light"] .fx-corner-halloween path { stroke: rgba(90, 70, 130, 0.32); }
+:root[data-theme="light"] .fx-thread { stroke: rgba(90, 70, 130, 0.4); }
+:root[data-theme="light"] .fx-corner-winter path { stroke: rgba(70, 120, 180, 0.38); }
+/* The frames are nearly solid in the light theme: a dark leaf or spark seen
+   through 15 % of white reads as a smudge on the text (on black it was a glow).
+   Only background-color changes; the season's washes stay on top of it. */
+:root[data-theme="light"][data-season] .main { background-color: rgb(var(--frame-rgb) / 0.96); }
+:root[data-theme="light"][data-season] .sb { background-color: rgb(var(--side-rgb) / 0.96); }
+/* The hills behind a signed-out page are drawn at night (dark slopes); by day
+   they are pale blue-grey snowfields under the same white front drift. */
+:root[data-theme="light"] .fx-hill-back path { fill: #c5d2e2; stroke: rgba(255, 255, 255, 0.6); }
+:root[data-theme="light"] .fx-hill-mid path { fill: #a9bbd2; opacity: 0.5; }

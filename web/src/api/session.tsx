@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Navigate, useLocation } from "react-router";
 import { lazyGroup } from "@/app/lazy";
 import { Spinner } from "@/components/ui";
-import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken } from "./client";
+import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken, signedOut } from "./client";
 import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
 // Adds the paired address's user ID to the account key at every unlock.
@@ -180,6 +180,8 @@ export type User = {
   passwordChangeRequired?: boolean;
   /** When that reset was (RFC 3339), while passwordChangeRequired. */
   passwordResetAt?: string;
+  /** The password was the account's first, set at its creation by an administrator or a domain owner, not a reset. */
+  passwordInitial?: boolean;
 };
 
 /**
@@ -248,7 +250,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (info.user.passwordChangeRequired) return;
     reopenEvents();
     void syncPush(true).catch(() => undefined).then(() => tidyServiceWorker("load")).catch(() => undefined);
-  }, []);
+  }, [stateRef]);
 
   const drop = useCallback(() => {
     void forgetKeys(false); // local only: the session is gone (or logout already told the server)
@@ -259,11 +261,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     closeEvents();
     stateRef.status = "anonymous";
     setState({ status: "anonymous", user: null });
-  }, []);
+  }, [stateRef]);
 
   const refresh = useCallback(async () => {
     try {
-      const info = await api.get<SessionInfo>("/api/me");
+      // The probe answers {user: null} without a session (no 401 on every
+      // signed-out page load); that ends the session here like a 401 does.
+      const probe = await api.get<SessionInfo | { user: null }>("/api/session");
+      if (!probe.user) {
+        signedOut("unauthorized");
+        drop();
+        // Signed out: a registration without push left by an older version goes.
+        void tidyServiceWorker("anonymous").catch(() => undefined);
+        return;
+      }
+      const info = probe as SessionInfo;
       setCsrfToken(info.csrfToken);
       setTabUser(info.user);
       // A reload: this tab's keys come back from its box (else the unlock dialog asks).
@@ -285,7 +297,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else if (isApiError(e, "network")) setState(s => (s.status === "loading" ? { status: "anonymous", user: null } : s));
       else throw e;
     }
-  }, [drop]);
+  }, [drop, stateRef]);
 
   useEffect(() => {
     onUnauthorized(drop);

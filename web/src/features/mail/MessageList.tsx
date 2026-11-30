@@ -6,6 +6,7 @@ import { useT, type Key } from "./i18n";
 import { failReason, sealedState, useSealed } from "./sealed";
 import type { ListItem, Mailbox, Message } from "./types";
 import { useWhen } from "./LaterDialog";
+import { stripBidiOverrides } from "./linklabel";
 import { listParty, mailboxLabel, mailboxKey, shortDate, threadParty } from "./util";
 
 export type BulkAction = "archive" | "delete" | "spam" | "notspam" | "read" | "unread" | "star" | "unstar" | "snooze" | "unsnooze";
@@ -141,8 +142,8 @@ export function MessageList({
                     </span>
                     {(m.count ?? 0) > 1 && <span className="mc-count" aria-label={t("list.messageCount", { count: m.count ?? 0 })}>{m.count}</span>}
                   </span>
-                  <span className="mc-subject" style={{ display: "block" }}><Subject m={m} /></span>
-                  <span className="mc-preview" style={{ display: "block" }}>{sealedState(m) === "plain" ? m.preview || " " : " "}</span>
+                  <span className="mc-subject" dir="auto" style={{ display: "block" }}><Subject m={m} /></span>
+                  <span className="mc-preview" dir="auto" style={{ display: "block" }}>{sealedState(m) === "plain" ? stripBidiOverrides(m.preview) || " " : " "}</span>
                   {m.snoozedUntil && <SnoozeChip at={m.snoozedUntil} />}
                 </span>
                 <span className="mc-item-side">
@@ -174,7 +175,7 @@ export function Subject({ m }: { m: Message }) {
       const why = failReason(m);
       return <span className="mc-sealed"><Icon name="lock" /><span>{t(why === "insecure" ? "sealed.insecure" : why === "tooLarge" ? "sealed.tooLarge" : "sealed.failed")}</span></span>;
     }
-    default: return <>{m.subject || t("msg.noSubject")}</>;
+    default: return <>{stripBidiOverrides(m.subject) || t("msg.noSubject")}</>;
   }
 }
 

@@ -23,6 +23,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "people", label: "nav.admin.people", icon: "users", pages: [
     { href: "/admin/users", label: "nav.admin.users", perm: "users" },
     { href: "/admin/team", label: "nav.admin.team", perm: "admin" },
+    { href: "/admin/jobs", label: "nav.admin.jobs", perm: "admin" },
   ] },
   { id: "support", label: "nav.admin.support", icon: "inbox", pages: [
     { href: "/admin/support", label: "nav.admin.tickets", perm: "support" },

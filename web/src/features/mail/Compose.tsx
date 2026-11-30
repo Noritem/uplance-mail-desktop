@@ -8,7 +8,7 @@ import { getKeyring, requestUnlock } from "@/crypto/keys";
 import { trustedQuoteHtml } from "@/crypto/sanitize";
 import { dom } from "@/lib/tt";
 import { mailApi, partUrl, UPLOAD_FAILED, uploadFile } from "./api";
-import { saveSealedDraft, type DraftFile } from "./clientmsg";
+import { partFromStored, saveSealedDraft, type DraftFile } from "./clientmsg";
 import { ComposeSecurity, hasKey, secureFormError, securityOf, type KeyState, type MissingChoice, type SecureForm } from "./ComposeSecurity";
 import { sendEncrypted, sendSecure } from "./e2ee";
 import { useT, type Key } from "./i18n";
@@ -56,7 +56,12 @@ export type ComposeOutcome = "sent" | "saved" | "discarded" | "closed";
  * unsaved text (false: it could not, the window stays); draftId is the
  * draft it is editing (0: none yet).
  */
-export type ComposeHandle = { flush: () => Promise<boolean>; draftId: () => number };
+export type ComposeHandle = {
+  flush: () => Promise<boolean>;
+  draftId: () => number;
+  /** A send is under way (its undo window included): flush answers false. */
+  sending: () => boolean;
+};
 
 /** Thrown by a save before the From is known (identities still loading): retried quietly. */
 const NO_FROM = "No sender address yet";
@@ -237,13 +242,18 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     touch();
   };
 
-  /** The files of the message as bytes (drafts sealed here, end-to-end sends). */
+  /**
+   * The files of the message as bytes (drafts sealed here, end-to-end
+   * sends). A file that cannot be had stops it: never a message or a
+   * draft without a file the window shows.
+   */
   const collectFiles = async (): Promise<DraftFile[]> => {
     const files: DraftFile[] = [];
     for (const a of atts) {
       if (a.error) continue;
-      const data = a.file ?? (a.ref?.messageId && a.ref.partId ? await fetchPart(a.ref.messageId, a.ref.partId) : null);
-      if (data) files.push({ name: a.name, type: data.type, data });
+      const data = a.file ?? (a.ref?.messageId && a.ref.partId ? await fetchPart(a.ref.messageId, a.ref.partId, a.name, a.size) : null);
+      if (!data) throw new Error(t("compose.attachmentUnavailable", { name: a.name }));
+      files.push({ name: a.name, type: data.type, data });
     }
     return files;
   };
@@ -260,7 +270,22 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
       if (a.ref) { refs.push(a.ref); continue; }
       if (!a.file) continue;
       const file = a.file instanceof File ? a.file : new File([a.file], a.name, { type: a.file.type });
-      const up = await uploadFile(file, () => {});
+      // Tracked like any other upload: closing the window (unmount, a
+      // sign-out that drops it) cancels it, and the send stops here.
+      const ctl = new AbortController();
+      uploads.current.get(a.key)?.abort();
+      uploads.current.set(a.key, ctl);
+      let up;
+      try {
+        up = await uploadFile(file, () => {}, ctl.signal);
+      } finally {
+        if (uploads.current.get(a.key) === ctl) uploads.current.delete(a.key);
+      }
+      // Finished although it was cancelled: not kept on the server, not sent.
+      if (ctl.signal.aborted) {
+        void mailApi.deleteUpload(up.id).catch(() => {});
+        throw new DOMException("Upload cancelled", "AbortError");
+      }
       setAtts(xs => xs.map(x => (x.key === a.key ? { ...x, ref: { uploadId: up.id } } : x)));
       refs.push({ uploadId: up.id });
     }
@@ -453,13 +478,36 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
 
   const uploading = atts.some(a => a.progress !== undefined && !a.error);
 
+  // Uploads in flight, by attachment key: removing the file, discarding or
+  // closing the window cancels them.
+  const uploads = useRef(new Map<string, AbortController>());
+  const cancelUpload = (key: string) => {
+    uploads.current.get(key)?.abort();
+    uploads.current.delete(key);
+  };
+  useEffect(() => () => {
+    for (const ctl of uploads.current.values()) ctl.abort();
+    uploads.current.clear();
+  }, []);
+
   const startUpload = (key: string, file: File) => {
-    uploadFile(file, p => setAtts(xs => xs.map(a => (a.key === key ? { ...a, progress: p } : a))))
+    const ctl = new AbortController();
+    uploads.current.get(key)?.abort();
+    uploads.current.set(key, ctl);
+    const done = () => { if (uploads.current.get(key) === ctl) uploads.current.delete(key); };
+    uploadFile(file, p => { if (!ctl.signal.aborted) setAtts(xs => xs.map(a => (a.key === key ? { ...a, progress: p } : a))); }, ctl.signal)
       .then(up => {
+        done();
+        // Finished although it was cancelled (removed, discarded, closed): not kept on the server.
+        if (ctl.signal.aborted) { void mailApi.deleteUpload(up.id).catch(() => {}); return; }
         setAtts(xs => xs.map(a => (a.key === key ? { key, name: up.filename, size: up.size, ref: { uploadId: up.id }, file } : a)));
         touch();
       })
-      .catch(e => setAtts(xs => xs.map(a => (a.key === key ? { ...a, progress: undefined, error: uploadError(e) } : a))));
+      .catch(e => {
+        done();
+        if (ctl.signal.aborted) return;
+        setAtts(xs => xs.map(a => (a.key === key ? { ...a, progress: undefined, error: uploadError(e) } : a)));
+      });
   };
 
   const addFiles = (files: FileList | File[]) => {
@@ -490,6 +538,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   }, []);
 
   const removeAtt = (a: AttItem) => {
+    cancelUpload(a.key);
     setAtts(xs => xs.filter(x => x.key !== a.key));
     if (a.ref?.uploadId) void mailApi.deleteUpload(a.ref.uploadId).catch(() => {});
     touch();
@@ -552,7 +601,15 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     });
   };
 
-  useEffect(() => () => endHold(false), []); // unmounted: never send late
+  // Unmounted (the mail page was left): never send late, but keep the text
+  // in Drafts and say so (sendNow below); the window is gone.
+  const left = useRef(false);
+  const saveLatest = useRef(saveDraft);
+  saveLatest.current = saveDraft;
+  useEffect(() => () => {
+    if (holdEnd.current) left.current = true;
+    endHold(false);
+  }, []);
 
   // While a message waits in this tab (the undo window of a browser-side
   // send, or its encryption and upload), closing or reloading the tab would
@@ -567,8 +624,23 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     return () => window.removeEventListener("beforeunload", ask);
   }, [hold, sending]);
 
-  /** Sends now, or at (scheduled send). */
+  // The recipients the end-to-end part of a mixed send already reached: when
+  // the password part fails, sending again sends only what is still missing.
+  const sentEncrypted = useRef<{ to: Set<string>; res: SendResult } | null>(null);
+  const sendLock = useRef(false);
+
+  /** Sends now, or at (scheduled send). Ignored while a send is running (Ctrl+Enter bypasses the button). */
   const send = async (at?: Date) => {
+    if (sending || sendLock.current) return;
+    sendLock.current = true;
+    try {
+      await sendNow(at);
+    } finally {
+      sendLock.current = false;
+    }
+  };
+
+  const sendNow = async (at?: Date) => {
     const c = precheck();
     if (!c) return;
     const { sec, usePassword } = c;
@@ -577,7 +649,9 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     try {
       if (!at && (sec.all || usePassword) && !(await waitUndo())) {
         setSending(false);
-        if (!closed.current) toast(te("e2e.undone"));
+        if (left.current && !closed.current) {
+          saveLatest.current(Number.MAX_SAFE_INTEGER).then(() => toast(te("e2e.leftUnsent")), () => toast(te("e2e.leftUnsentLost"), "error"));
+        } else if (!closed.current) toast(te("e2e.undone"));
         return;
       }
       await saving.current; // the newest draft id, so the server deletes the right one
@@ -605,14 +679,26 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
           const st = keyStates.get(a.email.toLowerCase());
           if (hasKey(st)) keys.set(a.email.toLowerCase(), st.publicKey!);
         }
-        const isKeyed = (a: Address) => keys.has(a.email.toLowerCase());
+        const done = sentEncrypted.current;
+        // Keyed recipients the encrypted part has not reached yet (all of them, unless this is a retry).
+        const isKeyed = (a: Address) => keys.has(a.email.toLowerCase()) && !done?.to.has(a.email.toLowerCase());
         const files = await collectFiles();
-        const res = await sendEncrypted({ ...bd, to: bd.to.filter(isKeyed), cc: bd.cc.filter(isKeyed), bcc: bd.bcc.filter(isKeyed) }, fromName, files, keys, at, !!fromId?.hidden);
-        let warning = res.warning;
+        const encTo = { to: bd.to.filter(isKeyed), cc: bd.cc.filter(isKeyed), bcc: bd.bcc.filter(isKeyed) };
+        let res: SendResult = done?.res ?? { queueId: 0, sentId: 0 };
+        let warning: string | undefined;
+        if (encTo.to.length + encTo.cc.length + encTo.bcc.length > 0) {
+          res = await sendEncrypted({ ...bd, ...encTo, ...(done ? { draftId: 0 } : {}) }, fromName, files, keys, at, !!fromId?.hidden);
+          warning = res.warning;
+          const reached = new Set(done?.to);
+          for (const a of [...encTo.to, ...encTo.cc, ...encTo.bcc]) reached.add(a.email.toLowerCase());
+          sentEncrypted.current = { to: reached, res };
+        }
         if (usePassword) {
           const s = await sendSecure({ ...bd, draftId: 0 }, fromName, files, sec.missing, secureOpts, true);
           warning ??= s.warning;
         }
+        if (done && draftRef.current) await mailApi.deleteDraft(draftRef.current).catch(() => {});
+        sentEncrypted.current = null;
         closed.current = true;
         if (!res.scheduled) toast(warning ?? (usePassword ? te("e2e.sentSecure") : te("e2e.sentEncrypted")));
         for (const a of atts) if (a.ref?.uploadId) void mailApi.deleteUpload(a.ref.uploadId).catch(() => {});
@@ -630,13 +716,30 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
         return;
       }
       // A normal send through the server (nobody has a key, or the user chose it).
-      const res = await mailApi.send({ ...bd, attachments: await ensureUploaded(), ...(at ? { sendAt: at.toISOString() } : {}) });
+      // After a half-done mixed send, never again to whom the encrypted part reached.
+      const reached = sentEncrypted.current?.to;
+      const notYet = (a: Address) => !reached?.has(a.email.toLowerCase());
+      const rest = { to: bd.to.filter(notYet), cc: bd.cc.filter(notYet), bcc: bd.bcc.filter(notYet) };
+      if (reached && rest.to.length + rest.cc.length + rest.bcc.length === 0) {
+        closed.current = true;
+        toast(te("e2e.sentEncrypted"));
+        onClose("sent", sentEncrypted.current!.res);
+        return;
+      }
+      const res = await mailApi.send({ ...bd, ...rest, ...(reached ? { draftId: 0 } : {}), attachments: await ensureUploaded(), ...(at ? { sendAt: at.toISOString() } : {}) });
+      if (reached && draftRef.current) await mailApi.deleteDraft(draftRef.current).catch(() => {});
+      sentEncrypted.current = null;
       closed.current = true;
       if (!res.outboxId) toast(sentToast(t, res)); // else the mail page shows "Sending… Undo"
       onClose("sent", res);
     } catch (e) {
       if (isApiError(e) && e.fields && Object.keys(e.fields).length) setFields(e.fields);
-      setError(errorMessage(e)); // send_limit: the message says when to try again (common.ts)
+      const cancelled = e instanceof DOMException && e.name === "AbortError";
+      if (cancelled && closed.current) { setSending(false); return; } // the window went: nothing to show
+      // A mixed send that got halfway: the encrypted part is out; sending again sends only the rest.
+      if (sentEncrypted.current) setError(te("e2e.partialSent", { error: cancelled ? t("compose.sendAttachmentGone") : errorMessage(e) }));
+      else if (cancelled) setError(t("compose.sendAttachmentGone"));
+      else setError(errorMessage(e)); // send_limit: the message says when to try again (common.ts)
       setSending(false);
     }
   };
@@ -660,9 +763,17 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     onClose("closed");
   };
 
+  /**
+   * A send is under way: in its undo window, or being encrypted or posted.
+   * The window does not close (Escape, the close button, discard): only
+   * "Undo" in the toast calls off a pending send.
+   */
+  const busySending = sending;
+
   const close = async () => {
+    if (busySending) return;
     closed.current = true;
-    endHold(false); // closing during the undo window: not sent, saved as a draft below
+    endHold(false); // nothing pending here (busySending above); kept for safety
     if (version !== savedVersion && hasContent()) {
       try {
         await saveNow();
@@ -683,8 +794,11 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   // window stays as it is.
   useImperativeHandle(handle, () => ({
     draftId: () => draftRef.current,
+    sending: () => sending,
     flush: async () => {
-      if (sending && !hold) return false; // being encrypted or posted right now
+      // In the undo window or being encrypted or posted: the send goes on
+      // and the window stays (only "Undo" calls it off).
+      if (sending) return false;
       if (version !== savedVersion && hasContent()) {
         try {
           await saveNow();
@@ -695,14 +809,15 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
         }
       }
       closed.current = true;
-      endHold(false); // its own undo window: not sent, it is a draft now
       return true;
     },
   }));
 
   const discard = async () => {
+    if (busySending) return;
     closed.current = true;
     endHold(false);
+    for (const key of [...uploads.current.keys()]) cancelUpload(key);
     await saving.current;
     if (draftRef.current) await mailApi.deleteDraft(draftRef.current).catch(() => {});
     for (const a of atts) if (a.ref?.uploadId) void mailApi.deleteUpload(a.ref.uploadId).catch(() => {});
@@ -728,7 +843,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
       void send();
     } else if (e.key === "Escape") {
       e.stopPropagation();
-      void close();
+      if (!busySending) void close();
     }
   };
   const onDrag = (e: DragEvent, over: boolean) => {
@@ -791,7 +906,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
         <h2>{title}</h2>
         <Button size="sm" square variant="plain" icon={minimized ? "chevron-left" : "chevron-down"} aria-label={minimized ? t("compose.restore") : t("compose.minimize")} className="mc-hide-phone"
           onClick={() => setMinimized(m => !m)} />
-        <Button size="sm" square variant="plain" icon="x" aria-label={t("compose.closeLabel")} tooltip={t("compose.closeTip")} tooltipSide="bottom" onClick={() => void close()} />
+        <Button size="sm" square variant="plain" icon="x" aria-label={t("compose.closeLabel")} tooltip={t("compose.closeTip")} tooltipSide="bottom" disabled={busySending} onClick={() => void close()} />
       </div>
       {sessionGone && (
         <div className="mc-e2e is-mixed mc-session" role="alert">
@@ -891,7 +1006,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
                   <Icon name={a.error ? "alert" : "paperclip"} />
                   <span>{a.name}</span>
                   <small>{a.error ? t("compose.failed") : a.progress !== undefined ? `${Math.round(a.progress * 100)}%` : formatSize(a.size)}</small>
-                  <button type="button" className="mc-star" aria-label={t("compose.remove", { name: a.name })} onClick={() => removeAtt(a)}><Icon name="x" /></button>
+                  <button type="button" className="mc-star" aria-label={t("compose.remove", { name: a.name })} disabled={sending} onClick={() => removeAtt(a)}><Icon name="x" /></button>
                   {a.progress !== undefined && !a.error && <i style={{ width: `${Math.round(a.progress * 100)}%` }} />}
                 </span>
               ))}
@@ -910,7 +1025,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
             <input ref={fileInput} type="file" multiple hidden onChange={e => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
             <span className="mc-grow" style={{ flex: 1 }} />
             {status && <span className={"mc-saved" + (sessionGone || (saveFail && saveFail.kind !== "wait" && !autosaving) ? " is-bad" : "")} aria-live="polite">{status}</span>}
-            <Button square variant="plain" icon="trash" aria-label={t("compose.discardLabel")} tooltip={t("compose.discard")} onClick={() => void discard()} />
+            <Button square variant="plain" icon="trash" aria-label={t("compose.discardLabel")} tooltip={t("compose.discard")} disabled={busySending} onClick={() => void discard()} />
           </div>
       </div>
       {hold && <UndoSendToast pending={hold} onUndo={() => endHold(false)} onDone={() => endHold(true)} />}
@@ -927,11 +1042,18 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   );
 }
 
-/** A part of a stored (unsealed) message, for a draft sealed here. */
-async function fetchPart(messageId: number, partId: string): Promise<Blob | null> {
+/**
+ * A part of a stored (unsealed) message, for a draft sealed here or an
+ * end-to-end send. The server answers 423 when the message was sealed
+ * since it was shown (or this session holds no key for it): then the tab
+ * opens the stored message itself and takes the file from there.
+ */
+async function fetchPart(messageId: number, partId: string, name: string, size: number): Promise<Blob | null> {
   try {
     const res = await fetch(partUrl(messageId, partId), { credentials: "same-origin" });
-    return res.ok ? await res.blob() : null;
+    if (res.ok) return await res.blob();
+    if (res.status !== 423) return null;
+    return await partFromStored(messageId, name, size);
   } catch {
     return null;
   }

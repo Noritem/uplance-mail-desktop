@@ -7,6 +7,7 @@ import { defineMessages, type Translation } from "@/i18n";
 
 const en = {
   "legal.whitepaper": "Whitepaper",
+  "legal.more": "More",
   "onion.label": "{label} ({host})",
   "onion.gateTitle": "On the clearnet site",
   "onion.gateText": "You can find this page at {host}:",
@@ -14,6 +15,7 @@ const en = {
 
 const de: Translation<typeof en> = {
   "legal.whitepaper": "Whitepaper",
+  "legal.more": "Mehr",
   "onion.label": "{label} ({host})",
   "onion.gateTitle": "Im offenen Web",
   "onion.gateText": "Diese Seite findest du unter {host}:",

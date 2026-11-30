@@ -69,6 +69,7 @@ export function Stage({ progress, fill }: { progress: RefObject<number>; fill: n
     }).catch(() => { if (!cancelled) setMode("lite"); });
     return () => { cancelled = true; cleanup(); };
   // Only the first render's mode counts: "pending" starts the 3D scene, "lite" never does.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress]);
 
   // Lite: which step is in view (the section across the middle of the

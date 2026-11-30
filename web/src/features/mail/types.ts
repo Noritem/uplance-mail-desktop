@@ -132,8 +132,12 @@ export type ClientMessage = {
   secureId?: string;
   /** The MIME structure could not be parsed (e.g. nested too deep): the headers and the source are shown. */
   parseFailed?: boolean;
-  /** The HTML is too large to render: a simplified (text) view is shown until the reader asks for all of it. */
-  simplified?: boolean;
+  /**
+   * A simplified (text) view is shown until the reader asks for all of it:
+   * the HTML is too large to render ("large"), or sanitizing it ran past
+   * its time budget ("slow").
+   */
+  simplified?: "large" | "slow";
 };
 
 /** One uploaded file (POST /api/attachments). */

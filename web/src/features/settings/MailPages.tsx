@@ -1,15 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, errorMessage } from "@/api";
+import { api, errorMessage, isApiError, useUser } from "@/api";
 import { useConfirm, useToast } from "@/components/providers";
 import {
-  Alert, Button, ButtonRow, Chip, Dialog, Field, Input, Row, Rows, Section, Select, Switch, Textarea,
+  Alert, Button, ButtonRow, Chip, Dialog, Field, Input, PasswordInput, Row, Rows, Section, Select, Switch, Textarea,
 } from "@/components/ui";
+import { credential as passwordProof } from "@/crypto/unlock";
+import { getPasskey, passkeyProblem, passkeysSupported } from "@/features/auth/webauthn";
 import { RichTextField } from "@/features/mail/RichText";
 import { textToHtml } from "@/features/mail/util";
 import { Loading, SettingsPage, fieldError, useLoad } from "./common";
 import { useT } from "./i18n";
 import { useT as useAliasT } from "./i18nAliases";
+import { useT as use2faT } from "./i18n2fa";
+import type { TwoFactor } from "./TwoFactorSection";
 import type { Forwarding, Identity, SendAs, Signature, Vacation } from "./types";
 
 // ---------------------------------------------------------------- addresses & identities
@@ -267,6 +271,7 @@ export function ForwardingPage() {
   const [adding, setAdding] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   async function put(next: { enabled: boolean; keepCopy: boolean; targets: string[] }, msg?: string) {
     setBusy(true);
@@ -286,9 +291,10 @@ export function ForwardingPage() {
   const targets = data.targets.map(x => x.address);
   const verified = data.targets.filter(x => x.verified).length;
 
-  async function add(e: FormEvent) {
+  // A new address is confirmed with the password (and the second factor): see ConfirmForwardDialog.
+  function add(e: FormEvent) {
     e.preventDefault();
-    if (await put({ ...data!, targets: [...targets, adding.trim()] }, t("forwarding.linkSent"))) setAdding("");
+    if (adding.trim()) setConfirming(adding.trim());
   }
   async function resend(address: string) {
     try { await api.post("/api/settings/forwarding/resend", { address }); toast(t("forwarding.resent")); } catch (e) { toast.error(e); }
@@ -322,6 +328,95 @@ export function ForwardingPage() {
           <Button type="submit" icon="plus" loading={busy} disabled={!adding.trim() || targets.length >= 10}>{t("action.add")}</Button>
         </form>
       </Section>
+      {confirming && (
+        <ConfirmForwardDialog address={confirming} next={{ enabled: data.enabled, keepCopy: data.keepCopy, targets: [...targets, confirming] }}
+          onClose={() => setConfirming(null)}
+          onDone={f => { setData(f); setConfirming(null); setAdding(""); setErr(null); toast(t("forwarding.linkSent")); }} />
+      )}
     </SettingsPage>
+  );
+}
+
+/**
+ * Adding a forwarding address asks for the password and, while two-factor
+ * authentication is on, a second factor: a stolen session alone must not
+ * redirect the mail. Removing one needs neither.
+ */
+function ConfirmForwardDialog({ address, next, onClose, onDone }: {
+  address: string; next: { enabled: boolean; keepCopy: boolean; targets: string[] };
+  onClose: () => void; onDone: (f: Forwarding) => void;
+}) {
+  const t = useT();
+  const tf = use2faT();
+  const user = useUser();
+  const { data: status, error: loadError } = useLoad<TwoFactor>("/api/account/2fa");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState<"code" | "passkey" | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+
+  async function save(proof: Record<string, unknown>) {
+    onDone(await api.put<Forwarding>("/api/settings/forwarding", { ...next, ...(await passwordProof(password)), ...proof }));
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy("code");
+    setErr(null);
+    try { await save(code.trim() ? { code: code.trim() } : {}); } catch (e2) { setErr(e2); setBusy(null); }
+  }
+  async function withPasskey() {
+    if (busy) return;
+    setBusy("passkey");
+    setErr(null);
+    try {
+      const begun = await api.post<{ token: string; publicKey: Record<string, unknown> }>("/api/account/2fa/reauth/passkey", {});
+      const credential = await getPasskey(begun.publicKey);
+      await save({ passkeyToken: begun.token, credential });
+    } catch (e2) {
+      setErr(e2 instanceof DOMException ? (passkeyProblem(e2) ? new Error(passkeyProblem(e2)!) : null) : e2);
+      setBusy(null);
+    }
+  }
+
+  const enabled = !!status?.enabled;
+  const hasCodes = !!status && (status.totp || status.recoveryCodesLeft > 0);
+  const canPasskey = enabled && passkeysSupported() && !!status?.passkeys.some(p => p.usableHere);
+  const general = err && !fieldError(err, "password") && !fieldError(err, "code")
+    ? (isApiError(err, "rate_limited") ? tf("tfa.tooManyTries") : fieldError(err, "targets") ?? errorMessage(err)) : null;
+  return (
+    <Dialog open onClose={onClose} title={t("forwarding.confirmTitle")}>
+      <p>{t("forwarding.confirmText", { address })}</p>
+      {!status ? <Loading error={loadError} /> : (
+        <form className="stack" onSubmit={submit}>
+          {general && <Alert tone="error">{general}</Alert>}
+          <input type="text" name="username" autoComplete="username" value={user.email} readOnly hidden />
+          <Field label={t("settings.yourPassword")} hint={fieldError(err, "password")}>
+            <PasswordInput autoComplete="current-password" required autoFocus value={password} onChange={e => setPassword(e.target.value)} />
+          </Field>
+          {enabled && hasCodes && (
+            <Field label={status.totp ? tf("tfa.appCode") : tf("tfa.recoveryCode")}
+              hint={fieldError(err, "code") ?? (status.totp ? tf("tfa.orRecoveryCode") : undefined)}>
+              <Input code autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={24} value={code} onChange={e => setCode(e.target.value)} />
+            </Field>
+          )}
+          {enabled && !hasCodes && fieldError(err, "code") && <Alert tone="error">{fieldError(err, "code")}</Alert>}
+          {enabled && !hasCodes && !canPasskey && (
+            <Alert tone="warn">{tf("tfa.needsPasskey", { hosts: [...new Set(status.passkeys.map(p => p.host))].join(", ") })}</Alert>
+          )}
+          <div className="btn-row">
+            <Button onClick={onClose}>{t("action.cancel")}</Button>
+            {(!enabled || hasCodes) && (
+              <Button type="submit" variant="primary" loading={busy === "code"} disabled={!password || (enabled && !code.trim()) || busy === "passkey"}>{t("action.add")}</Button>
+            )}
+            {canPasskey && (
+              <Button icon="key" variant={hasCodes ? undefined : "primary"} loading={busy === "passkey"} disabled={!password || busy === "code"} onClick={() => void withPasskey()}>
+                {hasCodes ? tf("tfa.passkeyInstead") : tf("tfa.withPasskey", { action: t("action.add") })}
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+    </Dialog>
   );
 }

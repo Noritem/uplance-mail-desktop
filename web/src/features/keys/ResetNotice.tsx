@@ -19,7 +19,7 @@ import "./keys.css";
 
 type Item = { name: string; createdAt: string; current?: boolean; pending?: boolean };
 type Notice = {
-  at: string; appPasswords: Item[]; recoveryKeys: Item[]; sessions: Item[]; passkeys: Item[];
+  at: string; initial?: boolean; appPasswords: Item[]; recoveryKeys: Item[]; sessions: Item[]; passkeys: Item[];
   recoveryEmail: Item[]; forwarding: Item[]; filters: Item[]; twoFactor: Item[];
 };
 type Answer = { notice: Notice | null; totpRemoved?: boolean };
@@ -108,11 +108,12 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
     );
   }
 
+  const title = t(notice?.initial ? "rn.titleInitial" : "rn.title");
   if (revoked || !notice) {
     return (
       <AuthLayout>
-        <title>{`${t("rn.title")} · ${BRAND}`}</title>
-        <AuthCard title={t("rn.title")}>
+        <title>{`${title} · ${BRAND}`}</title>
+        <AuthCard title={title}>
           <div className="stack rn">
             <Alert tone="info">{t("rn.revoked")}</Alert>
             {totp && <Alert tone="warn" icon="lock">{t("rn.totpRemoved")}</Alert>}
@@ -141,8 +142,8 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
 
   return (
     <AuthLayout>
-      <title>{`${t("rn.title")} · ${BRAND}`}</title>
-      <AuthCard title={t("rn.title")} text={t("rn.text", { date: date(notice.at) })}>
+      <title>{`${title} · ${BRAND}`}</title>
+      <AuthCard title={title} text={t(notice.initial ? "rn.textInitial" : "rn.text", { date: date(notice.at) })}>
         <div className="stack rn">
           <Alert tone="warn" icon="lock">{t("rn.why")}</Alert>
           {groups.length === 0 ? <p className="rn-none">{t("rn.nothing")}</p> : groups.map(g => (
@@ -160,8 +161,10 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
           ))}
           {groups.length > 0 && <p className="rn-none">{t("rn.revokeWhat")}</p>}
           <div className="rn-actions">
-            <Button variant="primary" block loading={busy === "revoke"} disabled={busy !== null} onClick={() => void answer(true)}>{t("rn.revokeAll")}</Button>
-            <Button block loading={busy === "ok"} disabled={busy !== null} onClick={() => void answer(false)}>{t("rn.ok")}</Button>
+            {/* With something to revoke, revoking is the suggested answer: whoever set the
+                password could have made it. With nothing listed, "Got it" is. */}
+            <Button variant={groups.length > 0 ? "primary" : undefined} block loading={busy === "revoke"} disabled={busy !== null} onClick={() => void answer(true)}>{t("rn.revokeAll")}</Button>
+            <Button variant={groups.length > 0 ? undefined : "primary"} block loading={busy === "ok"} disabled={busy !== null} onClick={() => void answer(false)}>{t("rn.ok")}</Button>
           </div>
         </div>
       </AuthCard>

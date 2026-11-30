@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { HOME_PATH, useSession } from "@/api";
+import { Brand } from "@/components/shell";
 import { ButtonLink, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui";
 import { ContractLinks } from "@/features/contract/ContractLinks";
@@ -15,6 +16,9 @@ import { usePublicStats, type StatsState } from "./stats";
 import { NewsSection, usePublicJSON } from "./news";
 import { lowestUptime, usePercent, validUptime, type Uptime } from "./uptime";
 import "./home.css";
+
+/** The whitepaper's section on what encryption does not cover (section 9). */
+const WHITEPAPER_LIMITS = "/whitepaper#wp-9";
 
 /**
  * The public homepage ("/" signed out, "/home" for everyone): the hero, the
@@ -92,7 +96,7 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
 
         <section className="home-hero" data-step={0}>
           <div className="home-copy">
-            <span className="home-mark"><Icon name="logo" /></span>
+            <Brand />
             <h1 className="home-title">{c.hero.title}</h1>
             {c.hero.text && <p className="home-lead">{c.hero.text}</p>}
             {actions}
@@ -106,6 +110,9 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
                 <div className="home-card home-step-card">
                   <h2>{s.title}</h2>
                   <p>{s.text}</p>
+                  {i === c.steps.length - 1 && (
+                    <p className="home-step-more"><Link to={WHITEPAPER_LIMITS}>{t("steps.limits")}</Link></p>
+                  )}
                 </div>
               </section>
             ))}
@@ -145,12 +152,13 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
         )}
 
         <section className="home-end">
-          <span className="home-mark"><Icon name="logo" /></span>
+          <Brand />
           <h2>{t("end.title")}</h2>
           {actions}
           <div className="home-more">
             <Link className="home-transparency" to={pricingPath(locale)}>{t("end.pricing")}</Link>
             <Link className="home-transparency" to={locale === "en" ? "/transparency" : "/transparenz"}>{t("end.transparency")}</Link>
+            {!IS_DESKTOP && <a className="home-transparency" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">{t("end.desktop")}</a>}
           </div>
           <LegalLinks />
           <ContractLinks />
@@ -159,6 +167,10 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
     </main>
   );
 }
+
+/** The desktop app's latest release (Windows, macOS, Linux); the app itself does not link to it. */
+const DESKTOP_DOWNLOAD = "https://github.com/Noritem/uplance-mail-desktop/releases/latest";
+const IS_DESKTOP = import.meta.env.VITE_DESKTOP === "1";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

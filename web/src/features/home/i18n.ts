@@ -7,7 +7,7 @@ import { defineMessages, type Translation } from "@/i18n";
 const en = {
   "meta.title": "Uplance Mail · Private email",
   "preview.badge": "Preview · not saved",
-  "meta.description": "Private email. Mail is sealed with your own OpenPGP key and unlocked only in your browser. RAM-only server in Frankfurt, Germany.",
+  "meta.description": "Private email. Mail is sealed with your own OpenPGP key; in the web app, only your browser unlocks it. RAM-only server in Frankfurt, Germany.",
 
   "scene.arrive": "Your mail arrives",
   "scene.seal": "Sealed with your key",
@@ -15,6 +15,7 @@ const en = {
   "scene.vault": "Encrypted storage",
   "scene.browser": "Your browser",
   "scene.fallback": "Mail arrives, is sealed with your key, stored encrypted and unlocked in your browser.",
+  "steps.limits": "Details and limits: whitepaper",
   "fallback.arrive": "Arrives",
   "fallback.seal": "Sealed",
   "fallback.server": "Server",
@@ -88,12 +89,13 @@ const en = {
   "end.title": "Your mail, sealed for you.",
   "end.transparency": "Transparency",
   "end.pricing": "Pricing",
+  "end.desktop": "Desktop app",
 } as const;
 
 const de: Translation<typeof en> = {
   "meta.title": "Uplance Mail · Private E-Mail",
   "preview.badge": "Vorschau · nicht gespeichert",
-  "meta.description": "Private E-Mail. Jede Mail wird mit deinem eigenen OpenPGP-Schlüssel versiegelt und nur in deinem Browser entschlüsselt. RAM-only-Server in Frankfurt.",
+  "meta.description": "Private E-Mail. Jede Mail wird mit deinem eigenen OpenPGP-Schlüssel versiegelt; in der Web-App entschlüsselt sie nur dein Browser. RAM-only-Server in Frankfurt.",
 
   "scene.arrive": "Deine Mail kommt an",
   "scene.seal": "Mit deinem Schlüssel versiegelt",
@@ -101,6 +103,7 @@ const de: Translation<typeof en> = {
   "scene.vault": "Verschlüsselter Speicher",
   "scene.browser": "Dein Browser",
   "scene.fallback": "Mail kommt an, wird mit deinem Schlüssel versiegelt, verschlüsselt gespeichert und in deinem Browser entschlüsselt.",
+  "steps.limits": "Details und Grenzen: Whitepaper",
   "fallback.arrive": "Eingang",
   "fallback.seal": "Versiegelt",
   "fallback.server": "Server",
@@ -174,6 +177,7 @@ const de: Translation<typeof en> = {
   "end.title": "Deine Mails, für dich versiegelt.",
   "end.transparency": "Transparenz",
   "end.pricing": "Preise",
+  "end.desktop": "Desktop-App",
 };
 
 export const { useT } = defineMessages(en, de);

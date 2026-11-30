@@ -4,9 +4,14 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { applyLook, readEffectsChoice, resolveLook } from "@/components/effects/season";
+import { watchTheme } from "@/lib/theme";
 import "@/styles/drop.css";
 import "@/styles/mail.css";
 import "@/styles/seasons.css";
+
+// Light or dark: index.html set it before the first paint; this follows the
+// system and other tabs from here on (lib/theme.ts).
+watchTheme();
 
 // Put the season on <html> before the first paint; SeasonProvider keeps it current.
 applyLook(resolveLook(readEffectsChoice(), window.location.search));

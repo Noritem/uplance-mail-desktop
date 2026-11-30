@@ -6,9 +6,11 @@ import {
   Alert, Avatar, Button, Checkbox, Chip, Dialog, EmptyState, Field, Input, Panel, Row, Rows, Select, Spinner, Status,
 } from "@/components/ui";
 import { NewPasswordField } from "@/features/auth/PasswordStrength";
+import { SetupLinkShown, SetupModeField, type SetupMode } from "@/features/auth/SetupLink";
 import { formatBytes } from "@/features/domains/util";
 import { checkPassword } from "@/lib/passwordPolicy";
 import { AdminFrame } from "./AdminFrame";
+import { t as tAuth } from "@/features/auth/i18n";
 import { useT } from "./i18n";
 import { ROLE_LABEL, RoleChip } from "./roles";
 import type { AdminUser, Tier } from "./types";
@@ -27,6 +29,8 @@ export function UsersPage() {
     const r = params.get("role") ?? "";
     return (ROLE_FILTERS as readonly string[]).includes(r) ? r : "";
   });
+  // Administrators only (the overview's count of accounts still on sign-in v1).
+  const [signin, setSignin] = useState(() => (can("admin") && params.get("signin") === "v1" ? "v1" : ""));
   const [items, setItems] = useState<AdminUser[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,7 +40,7 @@ export function UsersPage() {
   const load = async (more: boolean, signal?: AbortSignal) => {
     setLoading(true);
     try {
-      const p = await api.get<Page<AdminUser>>("/api/admin/users" + query({ q, status, role, limit: 50, cursor: more ? cursor : null }), { signal });
+      const p = await api.get<Page<AdminUser>>("/api/admin/users" + query({ q, status, role, signin, limit: 50, cursor: more ? cursor : null }), { signal });
       setItems(xs => (more ? [...xs, ...p.items] : p.items));
       setCursor(p.nextCursor);
       setError(null);
@@ -51,7 +55,7 @@ export function UsersPage() {
     const timer = setTimeout(() => void load(false, c.signal), q ? 250 : 0);
     return () => { clearTimeout(timer); c.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, status, role]);
+  }, [q, status, role, signin]);
 
   return (
     <AdminFrame title={t("nav.admin.users")} actions={can("admin") && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>{t("users.new")}</Button>}>
@@ -64,6 +68,10 @@ export function UsersPage() {
             options={[{ value: "", label: t("role.filterAll") }, ...ROLE_FILTERS.map(r => ({
               value: r, label: r === "staff" ? t("role.filterStaff") : r === "none" ? t("role.filterNone") : t(ROLE_LABEL[r]),
             }))]} />
+          {can("admin") && (
+            <Select value={signin} onChange={e => setSignin(e.target.value)} aria-label={t("users.signInLabel")} style={{ width: "auto" }}
+              options={[{ value: "", label: t("users.signInAll") }, { value: "v1", label: t("users.signInV1") }]} />
+          )}
         </div>
         {error && <Alert tone="error" className="mt">{error}</Alert>}
         {!loading && items.length === 0 ? <div className="mt"><EmptyState icon="users" title={t("users.nobody")} /></div> : (
@@ -75,6 +83,7 @@ export function UsersPage() {
                 sub={`${u.displayName ? u.displayName + " · " : ""}${u.tierName} · ${u.quotaBytes > 0 ? t("limit.of", { used: formatBytes(u.usedBytes), max: formatBytes(u.quotaBytes) }) : formatBytes(u.usedBytes)}`}
                 aside={<>
                   {u.encrypted && <Chip>{t("users.encrypted")}</Chip>}
+                  {u.setupPending && <Status tone="warn">{tAuth("setupLink.pending")}</Status>}
                   <RoleChip role={u.staffRole} />
                   {u.status === "suspended" && <Status tone="danger">{t("users.suspended")}</Status>}
                 </>}
@@ -90,18 +99,33 @@ export function UsersPage() {
   );
 }
 
-/** owner: the viewer may create an admin right away (only the owner gives the admin role). */
+/**
+ * owner: the viewer may create an admin right away (only the owner gives the
+ * admin role). The account gets no password from here unless "Initial
+ * password" is chosen: by default the answer carries a setup link, shown
+ * once (docs/E2EE.md, "Account creation").
+ */
 function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose: () => void; onCreated: (u: AdminUser) => void }) {
   const t = useT();
   const toast = useToast();
   const [tiers, setTiers] = useState<Tier[]>([]);
   const [form, setForm] = useState({ email: "", displayName: "", password: "", tierId: "", quotaGB: "", isAdmin: false });
+  const [mode, setMode] = useState<SetupMode>("link");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get<Page<Tier>>("/api/admin/tiers").then(p => setTiers(p.items)).catch(() => {}); }, []);
+  const [tiersError, setTiersError] = useState<string | null>(null);
+  const [tiersTry, setTiersTry] = useState(0);
+  // The created account and its setup link, shown once.
+  const [created, setCreated] = useState<{ user: AdminUser; url: string } | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    setTiersError(null);
+    api.get<Page<Tier>>("/api/admin/tiers", { signal: ctl.signal }).then(p => setTiers(p.items), e => { if (!ctl.signal.aborted) setTiersError(errorMessage(e)); });
+    return () => ctl.abort();
+  }, [tiersTry]);
   // The same rule as the server's (internal/auth/passwordpolicy.go), live.
-  const problem = checkPassword(form.password, [form.email, form.displayName]);
+  const problem = mode === "password" ? checkPassword(form.password, [form.email, form.displayName]) : null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (problem) return;
@@ -109,12 +133,14 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
     setFields({});
     setError(null);
     try {
-      const u = await api.post<AdminUser>("/api/admin/users", {
-        email: form.email, displayName: form.displayName, password: form.password, ...(owner && form.isAdmin ? { isAdmin: true } : {}),
+      const u = await api.post<AdminUser & { setupUrl?: string }>("/api/admin/users", {
+        email: form.email, displayName: form.displayName, setup: mode, ...(mode === "password" ? { password: form.password } : {}),
+        ...(owner && form.isAdmin ? { isAdmin: true } : {}),
         tierId: Number(form.tierId) || 0, quotaBytes: form.quotaGB ? Math.round(Number(form.quotaGB) * GB) : 0,
       });
       toast(t("users.created"));
-      onCreated(u);
+      if (u.setupUrl) setCreated({ user: u, url: u.setupUrl });
+      else onCreated(u);
     } catch (err) {
       if (isApiError(err, "validation_failed")) setFields(err.fields);
       else setError(errorMessage(err));
@@ -122,6 +148,13 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
       setBusy(false);
     }
   };
+  if (created) {
+    return (
+      <Dialog open onClose={() => onCreated(created.user)} title={tAuth("setupLink.title")}>
+        <SetupLinkShown url={created.url} email={created.user.email} onDone={() => onCreated(created.user)} />
+      </Dialog>
+    );
+  }
   return (
     <Dialog open onClose={onClose} title={t("users.new")}>
       <form className="stack" onSubmit={submit}>
@@ -129,8 +162,11 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
           <Input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required autoFocus />
         </Field>
         <Field label={t("field.name")}><Input value={form.displayName} onChange={e => setForm({ ...form, displayName: e.target.value })} /></Field>
-        <NewPasswordField label={t("field.password")} required other value={form.password} problem={problem} error={fields.password}
-          onChange={v => { setForm({ ...form, password: v }); if (fields.password) setFields(({ password: _, ...rest }) => rest); }} />
+        <SetupModeField value={mode} onChange={setMode} />
+        {mode === "password" && (
+          <NewPasswordField label={t("field.password")} required other value={form.password} problem={problem} error={fields.password}
+            onChange={v => { setForm({ ...form, password: v }); if (fields.password) setFields(({ password: _, ...rest }) => rest); }} />
+        )}
         <div className="two">
           <Field label={t("field.tier")}>
             <Select value={form.tierId} onChange={e => setForm({ ...form, tierId: e.target.value })}
@@ -141,6 +177,12 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
           </Field>
         </div>
         {owner && <Checkbox label={t("field.administrator")} checked={form.isAdmin} onChange={e => setForm({ ...form, isAdmin: e.target.checked })} />}
+        {tiersError && (
+          <Alert tone="error">
+            {t("users.tiersFailed")} {tiersError}
+            <span className="btn-row mt-sm"><Button size="sm" icon="refresh" onClick={() => setTiersTry(n => n + 1)}>{t("action.retry")}</Button></span>
+          </Alert>
+        )}
         {error && <Alert tone="error">{error}</Alert>}
         <div className="btn-row"><Button onClick={onClose}>{t("action.cancel")}</Button><Button type="submit" variant="primary" loading={busy} disabled={!!problem}>{t("action.create")}</Button></div>
       </form>

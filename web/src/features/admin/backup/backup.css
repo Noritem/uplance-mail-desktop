@@ -1,6 +1,6 @@
 /* Backups admin page: the queue page's table look (features/admin/mail.css). */
 
-.bk-env { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bk-env { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
 .bk-env td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .bk-env td:first-child { white-space: nowrap; }
 .bk-key { overflow-wrap: anywhere; }
