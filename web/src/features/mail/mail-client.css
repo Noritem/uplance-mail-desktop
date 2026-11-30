@@ -203,9 +203,13 @@ textarea.mc-editor { width: 100%; border: 0; background: none; resize: none; fon
   .mc[data-view="read"] .mc-listpane { display: none; }
   .mc-only-phone { display: inline-flex !important; }
   .mc-hide-phone { display: none !important; }
-  .mc-read-body { padding: 1rem; }
+  /* Every pixel goes to the mail: the frame runs to the card's edges and the
+     page keeps a slim margin (a fixed-width newsletter shrinks less). */
+  .mc-read-body { padding: 1rem 0.5rem; }
+  .mc-read-subject { padding-inline: 0.5rem; }
   .mc-msg-head { padding: 0.75rem; }
   .mc-msg-content { padding: 0 0.75rem 0.75rem; }
+  .mc-msg-content > .mc-frame { width: calc(100% + 1.5rem); margin-inline: -0.75rem; border-inline: 0; border-radius: 0; }
   /* Full screen on a phone, clear of the notch and the home indicator. */
   .mc-compose {
     inset: 0; width: auto; height: auto; border-radius: 0; border: 0;

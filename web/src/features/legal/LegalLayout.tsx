@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
-import { api } from "@/api";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { api, HOME_PATH, useSession } from "@/api";
 import { AuthLayout } from "@/components/shell";
-import { Spinner } from "@/components/ui";
+import { Icon, Spinner } from "@/components/ui";
 import { useLocale } from "@/i18n";
 import { BRAND } from "@/lib/brand";
 import { isOnion } from "@/lib/env";
@@ -60,6 +60,35 @@ function useScrollToHash(box: RefObject<HTMLElement | null>) {
   }, [hash, box]);
 }
 
+/** History state the card's page nav carries: how many steps back the page before the legal pages is. */
+type BackState = { legalBack?: number } | null;
+
+/**
+ * The way out of the legal pages: back to where the visitor came from, past
+ * any tabs clicked in the card's nav. Opened directly (a new tab, a typed
+ * address, the desktop app's first page) there is nothing in the app to go
+ * back to, so it goes to the mailbox when signed in, else to the start page.
+ */
+function useLegalBack() {
+  const loc = useLocation();
+  const navigate = useNavigate();
+  const { status } = useSession();
+  const carried = (loc.state as BackState)?.legalBack;
+  // location.key is "default" on the first page the app loaded.
+  const steps = carried ?? (loc.key === "default" ? 0 : 1);
+  const fallback = status === "authenticated" ? HOME_PATH : "/";
+  return {
+    href: fallback,
+    /** State for a tab link: one more step to go back. */
+    next: { legalBack: steps > 0 ? steps + 1 : 0 } satisfies BackState,
+    onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+      if (steps <= 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      navigate(-steps);
+    },
+  };
+}
+
 /**
  * A legal page: the auth layout with a wide card, page nav, title and Stand.
  * actions sit next to the title (the whitepaper's print button); className
@@ -70,18 +99,26 @@ export function LegalLayout({ page, title, stand, actions, className, children }
 }) {
   const lang = useLang();
   const card = useRef<HTMLElement>(null);
+  const loc = useLocation();
+  const back = useLegalBack();
   useScrollToHash(card);
   return (
     <AuthLayout>
       <title>{`${title} · ${BRAND}`}</title>
       <article ref={card} className={className ? `panel auth-card legal-card ${className}` : "panel auth-card legal-card"} lang={lang}>
+        <Link className="page-back legal-back" to={back.href} onClick={back.onClick}>
+          <Icon name="arrow-left" />
+          <span>{lang === "de" ? "Zurück" : "Back"}</span>
+        </Link>
         <nav className="legal-nav" aria-label={lang === "de" ? "Rechtliches" : "Legal"}>
           {LEGAL_NAV.map(p => (
             // Over Tor the pages with operator data open on the clearnet site
             // directly (not through the "Im offenen Web" gate).
             isOnion() && CLEARNET_ONLY.has(p.path)
               ? <ClearnetLink key={p.path} to={lang === "en" ? p.en : p.path}>{lang === "en" ? p.label : p.de}</ClearnetLink>
-              : <Link key={p.path} to={lang === "en" ? p.en : p.path} aria-current={p.path === page ? "page" : undefined}>
+              // The open page's own tab replaces the entry (same address), so it keeps the state.
+              : <Link key={p.path} to={lang === "en" ? p.en : p.path} aria-current={p.path === page ? "page" : undefined}
+                state={p.path === page ? loc.state : back.next}>
                 {lang === "en" ? p.label : p.de}
               </Link>
           ))}
