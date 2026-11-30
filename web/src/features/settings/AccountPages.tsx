@@ -4,7 +4,7 @@ import { api, errorMessage, isApiError, useSession, useUser } from "@/api";
 import { AppPage, useSignOut } from "@/app/AppPage";
 import { useConfirm, useToast } from "@/components/providers";
 import {
-  Alert, Button, ButtonRow, Chip, Dialog, Facts, Field, Input, Meter, PageTitle, Panel, PasswordInput, Row, Rows,
+  Alert, Button, ButtonRow, Checkbox, Chip, Dialog, Facts, Field, Input, Meter, PageTitle, Panel, PasswordInput, Row, Rows,
   Secret, Section, Segmented, Select, Shortcut, Shortcuts, Switch,
 } from "@/components/ui";
 import { getKeyring, onKeyringChange } from "@/crypto/keys";
@@ -27,7 +27,7 @@ import { TwoFactorSection } from "./TwoFactorSection";
 import { Loading, SettingsPage, copyText, describeAgent, fieldError, formatBytes, formatDate, useLoad } from "./common";
 import { useT } from "./i18n";
 import { useT as useAliasT } from "./i18nAliases";
-import type { Account, AppPassword, ConnectInfo, Preferences, SessionRow, Storage } from "./types";
+import { APP_SCOPES, type Account, type AppPassword, type AppScope, type ConnectInfo, type Preferences, type SessionRow, type Storage } from "./types";
 
 // ---------------------------------------------------------------- index
 
@@ -155,13 +155,16 @@ export function ProfilePage() {
 
 export function SecurityPage() {
   const t = useT();
+  // Shared: a password change revokes every app password, so the list
+  // reloads after one, and the password section says so beforehand.
+  const appPasswords = useLoad<AppPassword[]>("/api/account/app-passwords");
   return (
     <SettingsPage title={t("home.security")}>
-      <PasswordSection />
+      <PasswordSection appPasswords={appPasswords.data?.length ?? 0} onChanged={appPasswords.reload} />
       <TwoFactorSection />
       <RecoverySection />
       <SessionsSection />
-      <AppPasswordsSection />
+      <AppPasswordsSection list={appPasswords} />
       <Section title={t("security.activity.title")} icon="activity" text={t("security.activity.text")}>
         <ActivityLog />
       </Section>
@@ -169,7 +172,7 @@ export function SecurityPage() {
   );
 }
 
-function PasswordSection() {
+function PasswordSection({ appPasswords, onChanged }: { appPasswords: number; onChanged: () => void }) {
   const t = useT();
   const toast = useToast();
   const user = useUser();
@@ -192,6 +195,7 @@ function PasswordSection() {
       setCurrent("");
       setNext("");
       toast(t("password.changed"));
+      onChanged();
       // A new account key replaced the one made after a reset by someone else.
       if (recoveryKey) showRecoveryKey(recoveryKey, "new");
     } catch (e2) {
@@ -212,6 +216,7 @@ function PasswordSection() {
         </Field>
         <NewPasswordField label={t("password.new")} required value={next} problem={problem} error={fieldError(err, "newPassword")}
           onChange={v => { setNext(v); setErr(null); }} />
+        {appPasswords > 0 && <p className="muted">{t("password.appPwHint")}</p>}
         <ButtonRow end><Button type="submit" variant="primary" loading={busy} disabled={!current || !!problem}>{t("password.change")}</Button></ButtonRow>
         {busy && <StepLine step={step} />}
       </form>
@@ -317,12 +322,14 @@ function SessionsSection() {
   );
 }
 
-function AppPasswordsSection() {
+function AppPasswordsSection({ list }: { list: ReturnType<typeof useLoad<AppPassword[]>> }) {
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
-  const { data, error, reload } = useLoad<AppPassword[]>("/api/account/app-passwords");
+  const { data, error, reload } = list;
   const [name, setName] = useState("");
+  // Only what the app needs: a calendar app gets no way into the mailbox.
+  const [scopes, setScopes] = useState<AppScope[]>(APP_SCOPES);
   // The account password is asked again: a stolen session alone must not be
   // able to mint an app password (it would skip 2FA and outlive a logout).
   const [password, setPassword] = useState("");
@@ -341,10 +348,11 @@ function AppPasswordsSection() {
     setBusy(true);
     setErr(null);
     try {
-      const r = await createAppPassword(name.trim(), password);
+      const r = await createAppPassword(name.trim(), password, scopes);
       setCreated({ name: r.appPassword.name, password: r.password });
       setName("");
       setPassword("");
+      setScopes(APP_SCOPES);
       await reload();
     } catch (error) {
       setErr(error);
@@ -360,12 +368,22 @@ function AppPasswordsSection() {
 
   return (
     <Section title={t("appPw.title")} icon="phone" text={t("appPw.text")}>
-      <form className="inline-form" onSubmit={create}>
-        <Input value={name} onChange={e => setName(e.target.value)} placeholder={t("appPw.placeholder")} maxLength={100} aria-label={t("appPw.nameLabel")} />
-        <PasswordInput autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
-          placeholder={t("settings.yourPassword")} aria-label={t("settings.yourPassword")} />
-        <Button type="submit" variant="primary" icon="plus" loading={busy} disabled={!name.trim() || !password}>{t("action.create")}</Button>
+      <form className="ap-create" onSubmit={create}>
+        <div className="inline-form">
+          <Input value={name} onChange={e => setName(e.target.value)} placeholder={t("appPw.placeholder")} maxLength={100} aria-label={t("appPw.nameLabel")} />
+          <PasswordInput autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
+            placeholder={t("settings.yourPassword")} aria-label={t("settings.yourPassword")} />
+          <Button type="submit" variant="primary" icon="plus" loading={busy} disabled={!name.trim() || !password || scopes.length === 0}>{t("action.create")}</Button>
+        </div>
+        <fieldset className="ap-scopes">
+          <legend>{t("appPw.scopes")}</legend>
+          {APP_SCOPES.map(sc => (
+            <Checkbox key={sc} label={t(`appPw.scope.${sc}`)} checked={scopes.includes(sc)}
+              onChange={e => setScopes(x => APP_SCOPES.filter(y => y === sc ? e.target.checked : x.includes(y)))} />
+          ))}
+        </fieldset>
       </form>
+      {fieldError(err, "scopes") && <Alert tone="error">{fieldError(err, "scopes")}</Alert>}
       {fieldError(err, "password") && <Alert tone="error">{fieldError(err, "password")}</Alert>}
       {olderLocked && (
         <>
@@ -377,7 +395,10 @@ function AppPasswordsSection() {
         <Rows>
           {data.map(ap => (
             <Row key={ap.id} icon="key" title={ap.name}
-              sub={ap.lastUsedAt ? t("appPw.lastUsed", { when: formatDate(ap.lastUsedAt) }) : t("appPw.created", { when: formatDate(ap.createdAt) })}
+              sub={[
+                (ap.scopes ?? APP_SCOPES).map(sc => t(`appPw.scope.${sc}`)).join(", "),
+                ap.lastUsedAt ? t("appPw.lastUsed", { when: formatDate(ap.lastUsedAt) }) : t("appPw.created", { when: formatDate(ap.createdAt) }),
+              ].join(" · ")}
               actions={<Button square size="sm" icon="trash" aria-label={t("appPw.revoke")} tooltip={t("appPw.revoke")} onClick={() => remove(ap)} />} />
           ))}
         </Rows>

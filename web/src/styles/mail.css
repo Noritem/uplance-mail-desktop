@@ -406,6 +406,10 @@ a.btn-primary, .empty a.btn-primary { color: var(--on-accent); }
 /* A password field (with its show/hide button) grows like a plain input in a one-line form. */
 .inline-form .pw { flex: 1 1 14rem; }
 .inline-form .pw input { width: 100%; } /* the eye toggle sits at the field's right edge */
+/* App passwords: what a new one is allowed for, under its name. */
+.ap-create { display: grid; gap: 0.5rem; margin: 0; }
+.ap-scopes { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ap-scopes legend { float: left; width: 100%; padding: 0; margin-bottom: 0.15rem; font-size: var(--fs-12h); font-weight: 500; color: var(--muted); }
 /* Inline code in running text (URLs, addresses) wraps instead of widening the page on phones. */
 :is(p, li, dd, small) code { overflow-wrap: anywhere; }
 /* Alerts in a stack take its gap, not their own margin. */
@@ -489,6 +493,7 @@ h1, h2, h3 { max-width: 100%; }
 
 @media (pointer: coarse) {
   .btn, .btn-sm, .btn-lg { min-height: 44px; }
+  .ap-scopes .check-line { min-height: 44px; align-items: center; }
   .btn-square, .btn-square.btn-sm { width: 44px; height: 44px; }
   .sb .sb-compose { height: 44px; }
   :is(.input, .field input, .field select, .inline-form input, .inline-form select, select):not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }

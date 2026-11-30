@@ -643,11 +643,11 @@ export async function changePassword(current: string, next: string, onStep?: OnS
 type AppPasswordAnswer = { appPassword: { id: number; name: string; createdAt: string; lastUsedAt: string | null }; password: string };
 
 /** Creates an app password and uploads its key slot (made here). */
-export async function createAppPassword(name: string, password: string): Promise<AppPasswordAnswer> {
+export async function createAppPassword(name: string, password: string, scopes: string[]): Promise<AppPasswordAnswer> {
   const { mat, keys } = await prove(password);
-  if (!keys) return api.post<AppPasswordAnswer>("/api/account/app-passwords", { name, password });
+  if (!keys) return api.post<AppPasswordAnswer>("/api/account/app-passwords", { name, password, scopes });
   try {
-    const r = await api.post<AppPasswordAnswer>("/api/account/app-passwords", { name, authKey: b64(keys.authKey) });
+    const r = await api.post<AppPasswordAnswer>("/api/account/app-passwords", { name, scopes, authKey: b64(keys.authKey) });
     const ref = String(r.appPassword.id);
     const norm = normalizeAppPassword(r.password);
     const slots = [];

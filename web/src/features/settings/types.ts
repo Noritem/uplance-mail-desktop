@@ -19,7 +19,11 @@ export type Account = {
 
 export type SessionRow = { id: string; current: boolean; createdAt: string; lastSeenAt: string; userAgent: string };
 
-export type AppPassword = { id: number; name: string; createdAt: string; lastUsedAt: string | null };
+/** What an app password signs in to. */
+export type AppScope = "imap" | "smtp" | "dav";
+export const APP_SCOPES: AppScope[] = ["imap", "smtp", "dav"];
+
+export type AppPassword = { id: number; name: string; scopes?: AppScope[]; createdAt: string; lastUsedAt: string | null };
 
 export type Storage = {
   usedBytes: number;
