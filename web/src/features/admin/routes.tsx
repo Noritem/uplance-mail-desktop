@@ -25,6 +25,11 @@ export const adminRoutes: RouteObject[] = [
   { path: "/admin/users", element: staff("users", page("UsersPage")) },
   { path: "/admin/users/:id", element: staff("users", page("UserPage")) },
   { path: "/admin/team", element: admin(page("TeamPage")) },
+  // Documents the team signs before a role, and the signatures: the owner's
+  // (internal/accounts/esign.go). The proof is a printable page of its own.
+  { path: "/admin/documents", element: staff("owner", page("DocumentsAdminPage")) },
+  { path: "/admin/signatures", element: staff("owner", page("SignaturesAdminPage")) },
+  { path: "/admin/signatures/:id", element: staff("owner", page("SignatureProofPage")) },
   { path: "/admin/domains", element: admin(page("DomainsAdminPage")) },
   { path: "/admin/tiers", element: admin(page("TiersPage")) },
   // Sending pools for bulk customers (docs/BULK.md).

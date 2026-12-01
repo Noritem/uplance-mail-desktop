@@ -1,6 +1,6 @@
 [package]
 name = "uplance-mail-desktop"
-version = "0.1.5"
+version = "0.1.6"
 description = "Uplance Mail for the desktop"
 authors = ["Uplance Mail contributors"]
 license = "GPL-3.0-only"

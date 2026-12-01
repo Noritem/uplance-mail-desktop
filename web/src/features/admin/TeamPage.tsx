@@ -18,7 +18,7 @@ const OWNER_COMMAND = "uplancemail user role <email> owner";
 export function TeamPage() {
   const t = useT();
   const navigate = useNavigate();
-  const { data, error } = useLoad(signal => api.get<{ members: TeamMember[]; hasOwner: boolean }>("/api/admin/team", { signal }), []);
+  const { data, error } = useLoad(signal => api.get<{ members: TeamMember[]; hasOwner: boolean; requiredDocuments?: number }>("/api/admin/team", { signal }), []);
   const members = [...(data?.members ?? [])].sort((a, b) => staffRank(b.role) - staffRank(a.role) || a.email.localeCompare(b.email));
 
   return (
@@ -45,6 +45,9 @@ export function TeamPage() {
                   {m.twoFactor
                     ? <Status tone="ok">{t("team.tfaOn")}</Status>
                     : <Chip tone="expiring" icon="shield" title={t("team.tfaOffHint")}>{t("team.tfaOff")}</Chip>}
+                  {(data.requiredDocuments ?? 0) > 0 && (m.missingDocuments?.length
+                    ? <Chip tone="expiring" icon="text" title={t("team.signMissingHint", { docs: m.missingDocuments.join(", ") })}>{t("team.signMissing")}</Chip>
+                    : <Status tone="ok">{t("team.signOk")}</Status>)}
                   {m.status === "suspended" && <Status tone="danger">{t("users.suspended")}</Status>}
                 </>}
               />

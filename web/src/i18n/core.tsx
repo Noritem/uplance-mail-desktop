@@ -274,7 +274,8 @@ export function makeErrorText(lookup: Lookup): (e: unknown) => string {
       const entry = lookup(l, "error." + e.code);
       if (entry !== undefined) {
         const minutes = e.retryAfter ? Math.max(1, Math.ceil(e.retryAfter / 60)) : 0;
-        return interpolate(l, select(l, entry, minutes), { count: minutes });
+        // The answer's fields fill the rest (signature_required: {documents}).
+        return interpolate(l, select(l, entry, minutes), { ...e.fields, count: minutes });
       }
       if (e.code.startsWith("http_")) {
         // No JSON error body (a proxy's error page): say so in the user's language.

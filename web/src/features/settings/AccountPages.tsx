@@ -22,6 +22,7 @@ import { LANGUAGE_NAMES, saveLanguageChoice, useLocale, type LanguageChoice } fr
 import { checkPassword } from "@/lib/passwordPolicy";
 import { saveThemeChoice, useThemeChoice, type ThemeChoice } from "@/lib/theme";
 import { DiscordSection } from "./DiscordSection";
+import { DocumentsShortcut } from "./documents/DocumentsPages";
 import { EffectsSection } from "./EffectsSection";
 import { TwoFactorSection } from "./TwoFactorSection";
 import { Loading, SettingsPage, copyText, describeAgent, fieldError, formatBytes, formatDate, useLoad } from "./common";
@@ -52,6 +53,7 @@ export function SettingsHome() {
         <Shortcut href="/settings/filters" icon="filter" title={t("home.filters")} text={t("home.filters.text")} />
         <Shortcut href="/settings/appearance" icon="palette" title={t("home.appearance")} text={t("home.appearance.text")} />
         <Shortcut href="/settings/connect" icon="phone" title={t("home.connect")} text={t("home.connect.text")} />
+        <DocumentsShortcut />
         <Shortcut href="/settings/delete" icon="trash" title={t("home.delete")} text={t("home.delete.text")} />
         <Shortcut href="/datenschutz" icon="file" title={t("legal.nav")} text={t("home.legal.text")} />
       </Shortcuts>

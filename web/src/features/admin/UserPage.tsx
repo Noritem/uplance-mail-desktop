@@ -157,7 +157,7 @@ export function UserPage() {
             </Panel>
             {!self && (
               <>
-                <RoleSection u={u} onChanged={() => void reload()} />
+                <RoleSection u={u} missing={data.missingDocuments} onChanged={() => void reload()} />
                 {may.suspend && <Section title={u.status === "active" ? t("user.suspend") : t("user.unsuspend")} icon="lock"
                   text={u.status === "active" ? t("user.suspendText") : t("user.unsuspendText")}>
                   <ButtonRow>

@@ -116,6 +116,16 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
   const [busy, setBusy] = useState(false);
   const [tiersError, setTiersError] = useState<string | null>(null);
   const [tiersTry, setTiersTry] = useState(0);
+  // While documents are required before a team role, a new account cannot
+  // be an administrator: it has signed nothing (internal/admin/users.go).
+  const [signGate, setSignGate] = useState(false);
+  useEffect(() => {
+    if (!owner) return;
+    const ctl = new AbortController();
+    api.get<{ requiredDocuments?: number }>("/api/admin/team", { signal: ctl.signal })
+      .then(r => setSignGate((r.requiredDocuments ?? 0) > 0), () => undefined);
+    return () => ctl.abort();
+  }, [owner]);
   // The created account and its setup link, shown once.
   const [created, setCreated] = useState<{ user: AdminUser; url: string } | null>(null);
   useEffect(() => {
@@ -135,7 +145,7 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
     try {
       const u = await api.post<AdminUser & { setupUrl?: string }>("/api/admin/users", {
         email: form.email, displayName: form.displayName, setup: mode, ...(mode === "password" ? { password: form.password } : {}),
-        ...(owner && form.isAdmin ? { isAdmin: true } : {}),
+        ...(owner && !signGate && form.isAdmin ? { isAdmin: true } : {}),
         tierId: Number(form.tierId) || 0, quotaBytes: form.quotaGB ? Math.round(Number(form.quotaGB) * GB) : 0,
       });
       toast(t("users.created"));
@@ -176,7 +186,9 @@ function NewUserDialog({ owner, onClose, onCreated }: { owner: boolean; onClose:
             <Input type="number" min="0.1" step="0.1" value={form.quotaGB} onChange={e => setForm({ ...form, quotaGB: e.target.value })} />
           </Field>
         </div>
-        {owner && <Checkbox label={t("field.administrator")} checked={form.isAdmin} onChange={e => setForm({ ...form, isAdmin: e.target.checked })} />}
+        {owner && (signGate
+          ? <p className="faint">{t("users.adminNeedsSign")}</p>
+          : <Checkbox label={t("field.administrator")} checked={form.isAdmin} onChange={e => setForm({ ...form, isAdmin: e.target.checked })} />)}
         {tiersError && (
           <Alert tone="error">
             {t("users.tiersFailed")} {tiersError}

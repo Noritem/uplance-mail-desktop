@@ -6,6 +6,8 @@ export { BooksPage } from "./books/BooksPage";
 export { DiagnosticsPage } from "./diagnostics/DiagnosticsPage";
 export { DiscordAdminPage } from "./discord/DiscordAdminPage";
 export { DmarcPage, DmarcReportPage } from "./dmarc/DmarcPage";
+export { DocumentsAdminPage } from "./documents/DocumentsAdminPage";
+export { SignatureProofPage, SignaturesAdminPage } from "./documents/SignaturesAdminPage";
 export { DmarcSettingsPage } from "./dmarc/DmarcSettingsPage";
 export { DomainsAdminPage } from "./DomainsAdminPage";
 export { HomeAdminPage } from "./home/HomeAdminPage";

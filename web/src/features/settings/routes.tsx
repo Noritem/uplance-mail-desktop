@@ -35,5 +35,10 @@ export const settingsRoutes: RouteObject[] = [
   { path: "/settings/delete", element: page(settings("DeletePage")) },
   // Web Push on this user's devices (internal/notify).
   { path: "/settings/notifications", element: page(settings("NotificationsPage")) },
+  // Documents to sign, like the commitment before a team role (internal/accounts/esign.go).
+  { path: "/settings/documents", element: page(settings("DocumentsPage")) },
+  { path: "/settings/documents/:id", element: page(settings("DocumentPage")) },
+  // The printable proof: a page of its own, without the app's shell.
+  { path: "/settings/documents/:id/proof", element: page(settings("DocumentProofPage")) },
   { path: "/settings/*", element: <Navigate to="/settings" replace /> },
 ];

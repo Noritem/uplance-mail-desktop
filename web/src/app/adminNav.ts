@@ -23,6 +23,9 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   { id: "people", label: "nav.admin.people", icon: "users", pages: [
     { href: "/admin/users", label: "nav.admin.users", perm: "users" },
     { href: "/admin/team", label: "nav.admin.team", perm: "admin" },
+    // Signed commitments before a team role: the owner's (docs/TEAM.md).
+    { href: "/admin/documents", label: "nav.admin.documents", perm: "owner" },
+    { href: "/admin/signatures", label: "nav.admin.signatures", perm: "owner" },
     { href: "/admin/jobs", label: "nav.admin.jobs", perm: "admin" },
   ] },
   { id: "support", label: "nav.admin.support", icon: "inbox", pages: [

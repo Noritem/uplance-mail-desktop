@@ -1,7 +1,9 @@
 // The team role on the admin user page (PUT /api/admin/users/{id}/role):
 // the roles the viewer may set for this person, and for the owner, handing
 // ownership over (they become admin; the new owner needs two-factor
-// sign-in). The person's app follows at once (staff.role_changed).
+// sign-in). The person's app follows at once (staff.role_changed). A role
+// that needs the required documents signed (internal/admin/roles.go) is
+// refused here before any dialog when the user page says some are missing.
 
 import { useEffect, useState, type FormEvent } from "react";
 import { api, can, staffRank, useSession, useUser } from "@/api";
@@ -11,7 +13,7 @@ import { useT } from "./i18n";
 import { ROLE_LABEL, ROLE_TEXT, roleChoices, roleName, type RoleName } from "./roles";
 import type { AdminUser } from "./types";
 
-export function RoleSection({ u, onChanged }: { u: AdminUser; onChanged: () => void }) {
+export function RoleSection({ u, missing = [], onChanged }: { u: AdminUser; missing?: string[]; onChanged: () => void }) {
   const t = useT();
   const me = useUser();
   const toast = useToast();
@@ -24,9 +26,16 @@ export function RoleSection({ u, onChanged }: { u: AdminUser; onChanged: () => v
   const choices = roleChoices(me, u);
   if (choices.length === 0) return null;
 
+  // The same rule as the server's: a new role, or one of no lower rank,
+  // needs the required documents; taking a role and the handover do not.
+  const gated = (r: RoleName) => r !== "none" && r !== "owner" && staffRank(r) >= staffRank(u.staffRole);
+  const blocked = role !== current && gated(role) && missing.length > 0;
+  const missingText = t("role.signMissing", { email: u.email, docs: missing.join("; ") });
+
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (role === current) return;
+    if (blocked) { toast.error(missingText); return; }
     if (role === "admin" && !(await confirm({ title: t("role.adminTitle", { email: u.email }), body: t("role.adminBody"), ok: t("role.change"), danger: false }))) return;
     // Taking rights away is asked for too: the person loses them at once.
     if (role === "none" && !(await confirm({ title: t("role.removeTitle", { email: u.email }), body: t("role.removeBody", { email: u.email }), ok: t("role.change") }))) return;
@@ -58,6 +67,7 @@ export function RoleSection({ u, onChanged }: { u: AdminUser; onChanged: () => v
             <Button type="submit" variant="primary" loading={busy} disabled={role === current}>{t("role.change")}</Button>
           </InlineForm>
           <p className="faint">{t(ROLE_TEXT[role])}</p>
+          {blocked && <p className="faint">{missingText}</p>}
         </>
       )}
     </Section>

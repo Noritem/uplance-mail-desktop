@@ -107,6 +107,8 @@ export type UserDetail = {
   hideAliases: { active: number; total: number; limit: number };
   /** Sending pool, trusted flag, suppression list (pools/types.ts, docs/BULK.md). */
   sending: Sending;
+  /** Documents required before a team role without a countersigned signature of their current version ("Title (v2)"). */
+  missingDocuments: string[];
 };
 
 export type Tier = {
@@ -138,6 +140,8 @@ export type TeamMember = {
   /** Two-factor sign-in is on (staff need it while the instance requires it). */
   twoFactor: boolean;
   lastLoginAt: string | null;
+  /** Required documents without a countersigned signature of their current version (docs/TEAM.md). */
+  missingDocuments?: string[];
 };
 
 export type ReservedName = { name: string; reason: string; createdAt: string };
