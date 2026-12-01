@@ -136,8 +136,14 @@ fn refused_on(req: &Request<Vec<u8>>, webview2: bool) -> bool {
     }
     let origin = h.get(header::ORIGIN).map(|o| o.as_bytes());
     if !webview2 {
+        // Some WebKitGTK versions (Linux Mint 22, 0.1.7) still refused the
+        // app's own sign-in; a plain localhost origin (no port: nothing on
+        // the web, no local dev server) is taken as the app's own as well.
         return origin.is_some_and(|o| {
-            o != app_origin().as_bytes() && (o.starts_with(b"http://") || o.starts_with(b"https://"))
+            o != app_origin().as_bytes()
+                && o != b"http://localhost"
+                && o != b"https://localhost"
+                && (o.starts_with(b"http://") || o.starts_with(b"https://"))
         });
     }
     if let Some(site) = h.get("sec-fetch-site") {
@@ -155,7 +161,23 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     let state = app.state::<State>();
     let path = req.uri().path().to_string();
     if refused(&req) {
-        return json_error(StatusCode::FORBIDDEN, "cross_site", "Only the app itself may send this request.");
+        // What was seen goes into the message: a refusal of the app's own
+        // request (a webview that labels it differently) can then be told
+        // from a real foreign one in a bug report.
+        let h = req.headers();
+        let shown = |n: &str| {
+            h.get(n)
+                .and_then(|v| v.to_str().ok())
+                .map(|v| v.chars().filter(|c| !c.is_control()).take(80).collect::<String>())
+                .unwrap_or_else(|| "-".into())
+        };
+        let seen = format!("Origin {}, Sec-Fetch-Site {}", shown("origin"), shown("sec-fetch-site"));
+        eprintln!("proxy: refused {} {path} ({seen})", req.method());
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "cross_site",
+            &format!("Only the app itself may send this request. ({seen})"),
+        );
     }
     // The event stream cannot go through a custom scheme (no streaming):
     // the Rust side holds it (sse.rs).
@@ -279,6 +301,8 @@ mod tests {
             &[("origin", "uplance://localhost")][..],
             &[("origin", "uplance://localhost"), ("sec-fetch-site", "cross-site")][..],
             &[("sec-fetch-site", "same-site")][..],
+            &[("origin", "http://localhost")][..],
+            &[("origin", "https://localhost")][..],
         ] {
             assert!(!refused(&req(Method::POST, "/api/auth/login", h)), "{h:?}");
             assert!(!refused(&req(Method::GET, "/api/me", h)), "{h:?}");
