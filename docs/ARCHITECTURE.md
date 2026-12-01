@@ -141,7 +141,7 @@ when they link out, and any link in a message.
 ## Updater
 
 tauri-plugin-updater reads
-`https://github.com/Noritem/uplance-mail-desktop/releases/latest/download/latest.json`
+`https://github.com/uplance-email/uplance-mail-desktop/releases/latest/download/latest.json`
 at start (after 20 s) and every hour. Updates are signed with a
 minisign key; the public key is in `src-tauri/tauri.conf.json`, the private
 key and its password are kept outside the repository (on the maintainer's

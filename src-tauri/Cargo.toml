@@ -4,7 +4,7 @@ version = "0.1.5"
 description = "Uplance Mail for the desktop"
 authors = ["Uplance Mail contributors"]
 license = "GPL-3.0-only"
-repository = "https://github.com/Noritem/uplance-mail-desktop"
+repository = "https://github.com/uplance-email/uplance-mail-desktop"
 edition = "2021"
 rust-version = "1.80"
 

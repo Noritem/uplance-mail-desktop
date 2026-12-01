@@ -1,7 +1,7 @@
 # Builds the desktop app for Windows, macOS and Linux when a version tag
 # (v*) is pushed, and attaches the installers and the updater manifest
 # (latest.json) to a draft GitHub release. Publishing the draft makes
-# https://github.com/Noritem/uplance-mail-desktop/releases/latest/download/latest.json
+# https://github.com/uplance-email/uplance-mail-desktop/releases/latest/download/latest.json
 # answer, which the app's updater reads.
 #
 # Windows code signing runs through SignPath Foundation once it is set up

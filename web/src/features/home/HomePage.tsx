@@ -169,7 +169,7 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
 }
 
 /** The desktop app's latest release (Windows, macOS, Linux); the app itself does not link to it. */
-const DESKTOP_DOWNLOAD = "https://github.com/Noritem/uplance-mail-desktop/releases/latest";
+const DESKTOP_DOWNLOAD = "https://github.com/uplance-email/uplance-mail-desktop/releases/latest";
 const IS_DESKTOP = import.meta.env.VITE_DESKTOP === "1";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

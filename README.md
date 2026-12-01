@@ -20,7 +20,7 @@ How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Download
 
 Installers for Windows, macOS and Linux:
-https://github.com/Noritem/uplance-mail-desktop/releases/latest
+https://github.com/uplance-email/uplance-mail-desktop/releases/latest
 
 Windows builds are code-signed through the [SignPath Foundation](https://signpath.org)
 (free code signing by [SignPath.io](https://about.signpath.io)); see the

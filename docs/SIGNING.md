@@ -10,7 +10,7 @@ workflow builds unsigned installers exactly as before.
 ### Setting it up (once)
 
 1. Apply at https://signpath.org/apply with this repository
-   (https://github.com/Noritem/uplance-mail-desktop). Requirements the project
+   (https://github.com/uplance-email/uplance-mail-desktop). Requirements the project
    already meets: OSI license (GPL-3.0), public source, builds on GitHub
    Actions, a code signing policy in the README.
 2. When accepted, SignPath creates an organization and a project. In the
