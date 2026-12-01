@@ -5,6 +5,8 @@ import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { applyLook, readEffectsChoice, resolveLook } from "@/components/effects/season";
 import { watchTheme } from "@/lib/theme";
+// Desktop only: used inside the VITE_DESKTOP branch below, so the web build drops it.
+import { appSettled, playIntro, wantIntro } from "@/desktop/intro";
 import "@/styles/drop.css";
 import "@/styles/mail.css";
 import "@/styles/seasons.css";
@@ -34,8 +36,12 @@ window.addEventListener("vite:preloadError", e => {
 // so it is registered only when push is turned on, never for every visitor
 // (api/swPolicy.ts; the session provider tidies a left-over registration).
 
-// The desktop app (VITE_DESKTOP build): native notifications, mailto: links.
-if (import.meta.env.VITE_DESKTOP === "1") void import("@/desktop").then(m => m.startDesktop());
+// The desktop app (VITE_DESKTOP build): the start animation (before the
+// first render, so the page never flashes), native notifications, mailto: links.
+if (import.meta.env.VITE_DESKTOP === "1") {
+  if (wantIntro()) void playIntro(appSettled(document.getElementById("root")!));
+  void import("@/desktop").then(m => m.startDesktop());
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
