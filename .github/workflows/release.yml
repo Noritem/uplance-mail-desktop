@@ -24,7 +24,32 @@ permissions:
   contents: read
 
 jobs:
+  # One draft release for the tag, made before the builds start. Without it
+  # the three build jobs race and each creates a draft of its own (seen with
+  # v0.1.9), splitting the installers and latest.json across three drafts.
+  create-release:
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          id=$(gh api "repos/$REPO/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n1)
+          if [ -z "$id" ]; then
+            id=$(gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f name="Uplance Mail Desktop $TAG" \
+              -f body="See the assets below. The installers are not code-signed yet." -F draft=true -F prerelease=false --jq .id)
+          fi
+          test -n "$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: create-release
     permissions:
       contents: write
     strategy:
@@ -90,6 +115,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          releaseId: ${{ needs.create-release.outputs.id }}
           tagName: ${{ github.ref_name }}
           releaseName: "Uplance Mail Desktop ${{ github.ref_name }}"
           releaseBody: "See the assets below. The installers are not code-signed yet."
