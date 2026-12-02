@@ -8,7 +8,11 @@
 //! - Everything else is the web app, embedded in the binary, with the SPA
 //!   fallback to index.html and the web app's CSP adapted to this origin.
 
-use crate::{app_origin, jar::Jar, State, UPSTREAM};
+use crate::{
+    app_origin,
+    jar::{request_slot, Jar},
+    State, UPSTREAM,
+};
 use std::borrow::Cow;
 use tauri::http::{header, HeaderValue, Method, Request, Response, StatusCode};
 use tauri::{AppHandle, Manager};
@@ -25,6 +29,8 @@ const FORWARD: &[&str] = &[
     "accept",
     "accept-language",
     "x-csrf-token",
+    // the account slot the request acts as (several accounts, jar.rs)
+    "x-uplance-account",
     "range",
     "if-none-match",
     "if-modified-since",
@@ -186,6 +192,10 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     }
     let pq = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or(path.clone());
     let method = req.method().clone();
+    let slot = request_slot(
+        req.headers().get("x-uplance-account").and_then(|v| v.to_str().ok()),
+        req.uri().query(),
+    );
     let url = format!("{UPSTREAM}{pq}");
 
     let mut rb = state.client.request(method.clone(), url);
@@ -201,9 +211,15 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
         rb = rb.header(header::COOKIE, c);
     }
     // Sign-out ends the session here whatever the server answers (or if it
-    // cannot be reached): the cookie went into this request already.
+    // cannot be reached): the cookie went into this request already. One
+    // account's sign-out forgets its slot's cookie; signing out of all
+    // accounts wipes the jar.
     let logout = method == Method::POST && path == "/api/auth/logout";
+    let logout_all = method == Method::POST && path == "/api/auth/logout-all";
     if logout {
+        state.jar.forget_slot(slot);
+    }
+    if logout_all {
         state.jar.clear();
     }
     let body = req.into_body();
@@ -231,13 +247,13 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
         }
     };
 
-    // Sign-out: the web app's logout, or the server finds the session gone.
-    let signed_out = logout
-        || (status == StatusCode::UNAUTHORIZED
-            && !path.starts_with("/api/auth/")
-            && std::str::from_utf8(&bytes).is_ok_and(|s| s.contains("\"unauthorized\"")));
-    if signed_out {
-        state.jar.clear();
+    // The server finds the slot's session gone: that account is signed out
+    // (the jar already took the server's deletion of its cookie, if any).
+    let gone = status == StatusCode::UNAUTHORIZED
+        && !path.starts_with("/api/auth/")
+        && std::str::from_utf8(&bytes).is_ok_and(|s| s.contains("\"unauthorized\""));
+    if gone {
+        state.jar.forget_slot(slot);
     }
 
     let mut b = Response::builder().status(status.as_u16());

@@ -6,14 +6,18 @@
 //! turns them back into EventSource events). One stream at a time: the page
 //! numbers its streams, and opening a new one ends the old one.
 //!
-//! - No session cookie: wait until there is one (the user signs in).
-//! - 401: the session is gone; the jar is wiped and the page gets
-//!   "unauthorized" (it signs out, like the web app does).
+//! The stream is the page's account slot's (`/api/events?_acct=<slot>`,
+//! several accounts, jar.rs): the page acts as one account at a time, and
+//! notifications follow it.
+//!
+//! - No session cookie for the slot: wait until there is one (the user signs in).
+//! - 401: the slot's session is gone; its cookie is forgotten and the page
+//!   gets "unauthorized" (it signs out, like the web app does).
 //! - Any other failure or a silent connection: reconnect with a backoff
 //!   (1 s doubling to 30 s); the server's "ready" on the new stream makes the
 //!   page reload what it shows.
 
-use crate::{proxy::take_cookies, State, UPSTREAM};
+use crate::{jar::SLOTS, proxy::take_cookies, State, UPSTREAM};
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::time::Duration;
@@ -36,9 +40,12 @@ struct Frame<'a> {
     data: &'a str,
 }
 
+/// slot: the page's account slot (absent from pages before several
+/// accounts: slot 0).
 #[tauri::command]
-pub fn sse_open(app: AppHandle, state: tauri::State<'_, State>, stream: u64) {
-    let task = tauri::async_runtime::spawn(run(app.clone(), stream));
+pub fn sse_open(app: AppHandle, state: tauri::State<'_, State>, stream: u64, slot: Option<u8>) {
+    let slot = slot.filter(|s| *s < SLOTS).unwrap_or(0);
+    let task = tauri::async_runtime::spawn(run(app.clone(), stream, slot));
     if let Some((_, old)) = state.sse.current.lock().unwrap().replace((stream, task)) {
         old.abort();
     }
@@ -58,17 +65,18 @@ fn emit(app: &AppHandle, stream: u64, kind: &str, data: &str) {
     let _ = app.emit("uplance:sse", Frame { stream, kind, data });
 }
 
-async fn run(app: AppHandle, stream: u64) {
+async fn run(app: AppHandle, stream: u64, slot: u8) {
     let mut delay = Duration::from_secs(1);
     loop {
         let state = app.state::<State>();
-        if !state.jar.has_session() {
+        if !state.jar.has_session(slot) {
             sleep(Duration::from_secs(2)).await;
             continue;
         }
         let mut rb = state
             .client
-            .get(format!("{UPSTREAM}/api/events"))
+            .get(format!("{UPSTREAM}/api/events?_acct={slot}"))
+            .header("x-uplance-account", slot.to_string())
             .header(reqwest::header::ACCEPT, "text/event-stream")
             .header(reqwest::header::CACHE_CONTROL, "no-cache");
         if let Some(c) = state.jar.header() {
@@ -76,7 +84,7 @@ async fn run(app: AppHandle, stream: u64) {
         }
         match rb.send().await {
             Ok(res) if res.status() == reqwest::StatusCode::UNAUTHORIZED => {
-                state.jar.clear();
+                state.jar.forget_slot(slot);
                 emit(&app, stream, "unauthorized", "");
                 delay = Duration::from_secs(1);
                 continue; // waits for a new session

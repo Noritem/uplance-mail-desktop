@@ -9,13 +9,54 @@
 //! Only one host is ever talked to, so cookie attributes (Domain, Path,
 //! Secure, SameSite) are not needed: every cookie the server sets goes back
 //! with every request to it, until it expires or the server deletes it.
+//!
+//! Several accounts (the main repository's docs/ARCHITECTURE.md 5i): each
+//! account signed in in the app has a slot 0..=4 with its own session
+//! cookie (`__Host-um_session`, `__Host-um_session_1`, ...). The page names
+//! the slot of every request (`X-Uplance-Account`, or `_acct=` in the query);
+//! signing one account out removes that slot's cookie only.
 
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The session cookie's name (internal/httpapi SessionCookieSecure).
+/// The session cookie's name (internal/httpapi SessionCookieSecure): slot 0's.
 pub const SESSION_COOKIE: &str = "__Host-um_session";
+
+/// How many account slots there are (internal/httpapi MaxAccountSlots).
+pub const SLOTS: u8 = 5;
+
+/// The session cookie of an account slot.
+pub fn session_cookie(slot: u8) -> String {
+    if slot == 0 {
+        SESSION_COOKIE.to_string()
+    } else {
+        format!("{SESSION_COOKIE}_{slot}")
+    }
+}
+
+/// A slot number as the server reads it ("0" to "4"), else None.
+pub fn parse_slot(v: &str) -> Option<u8> {
+    match v.as_bytes() {
+        [c] if c.is_ascii_digit() && c - b'0' < SLOTS => Some(c - b'0'),
+        _ => None,
+    }
+}
+
+/// The slot a request names: the header, else `_acct` in the query, else 0
+/// (what the server does too; it refuses values out of range or in
+/// disagreement, so a wrong guess here only affects which cookie the app
+/// forgets).
+pub fn request_slot(header: Option<&str>, query: Option<&str>) -> u8 {
+    if let Some(s) = header.and_then(parse_slot) {
+        return s;
+    }
+    query
+        .and_then(|q| {
+            q.split('&').find_map(|p| p.strip_prefix("_acct=").and_then(parse_slot))
+        })
+        .unwrap_or(0)
+}
 
 const KEYRING_SERVICE: &str = "cloud.uplance.mail.desktop";
 const KEYRING_USER: &str = "session-cookies";
@@ -68,10 +109,26 @@ impl Jar {
         Some(c.iter().map(|c| format!("{}={}", c.name, c.value)).collect::<Vec<_>>().join("; "))
     }
 
-    /// There is a session cookie (the user is, or may be, signed in).
-    pub fn has_session(&self) -> bool {
+    /// There is a session cookie for this slot (its account is, or may be, signed in).
+    pub fn has_session(&self, slot: u8) -> bool {
         self.expire();
-        self.cookies.lock().unwrap().iter().any(|c| c.name == SESSION_COOKIE)
+        let name = session_cookie(slot);
+        self.cookies.lock().unwrap().iter().any(|c| c.name == name)
+    }
+
+    /// Forgets one slot's session cookie (that account signed out); the
+    /// other accounts stay.
+    pub fn forget_slot(&self, slot: u8) {
+        let name = session_cookie(slot);
+        let changed = {
+            let mut jar = self.cookies.lock().unwrap();
+            let before = jar.len();
+            jar.retain(|c| c.name != name);
+            jar.len() != before
+        };
+        if changed {
+            self.save();
+        }
     }
 
     /// Takes the Set-Cookie headers of a response; saves the jar if it changed.
@@ -168,5 +225,16 @@ mod tests {
         let e = parse("x=1; Expires=Thu, 01 Jan 1970 00:00:00 GMT").unwrap();
         assert_eq!(e.expires, Some(0));
         assert!(parse("novalue").is_none());
+    }
+
+    #[test]
+    fn slots() {
+        assert_eq!(session_cookie(0), "__Host-um_session");
+        assert_eq!(session_cookie(3), "__Host-um_session_3");
+        assert_eq!(request_slot(Some("2"), Some("_acct=1")), 2);
+        assert_eq!(request_slot(None, Some("a=1&_acct=4")), 4);
+        assert_eq!(request_slot(Some("5"), None), 0);
+        assert_eq!(request_slot(Some("01"), Some("_acct=x")), 0);
+        assert_eq!(request_slot(None, None), 0);
     }
 }

@@ -48,8 +48,8 @@ redirects) to `https://uplance.email/api/*`:
   the app origin (a sandboxed frame sends `null`), or a non-GET request
   without `Origin` (fetch and XMLHttpRequest always send it there);
 - of the request headers only `Content-Type`, `Accept`, `Accept-Language`,
-  `X-CSRF-Token`, `Range`, `If-None-Match` and `If-Modified-Since` are
-  passed on. `Origin`, `Referer` and the webview's `Sec-Fetch-*` headers are
+  `X-CSRF-Token`, `X-Uplance-Account` (the account slot, below), `Range`,
+  `If-None-Match` and `If-Modified-Since` are passed on. `Origin`, `Referer` and the webview's `Sec-Fetch-*` headers are
   not; the server gets a fixed `Sec-Fetch-Site: same-origin`, so its
   browser checks (cross-origin protection, Fetch Metadata) see the app's
   own request;
@@ -74,11 +74,21 @@ operating system's credential store via the `keyring` crate:
 | Linux   | Secret Service (GNOME Keyring, KWallet) |
 
 The entry is `cloud.uplance.mail.desktop` / `session-cookies` (on Windows
-the generic credential `session-cookies.cloud.uplance.mail.desktop`). It is
-deleted when the user signs out (the web app's `POST /api/auth/logout`, also
-when the server cannot be reached), when the server says the session is
-gone (a 401 `unauthorized` answer outside `/api/auth/`, or a 401 on the
-event stream), and by the Windows uninstaller (not when an update runs it).
+the generic credential `session-cookies.cloud.uplance.mail.desktop`).
+
+**Several accounts.** Up to five accounts can be signed in at once, as in
+the web app (main repository, docs/ARCHITECTURE.md 5i). Each has an account
+slot 0 to 4 with its own session cookie (`__Host-um_session`,
+`__Host-um_session_1`, ...), all in the one jar. The page acts as one slot
+at a time and names it on every request (`X-Uplance-Account`, or `_acct=` in
+the query for links); switching accounts loads the page again. A slot's
+cookie is forgotten when that account signs out (`POST /api/auth/logout`
+naming the slot, also when the server cannot be reached) or when the server
+says its session is gone (a 401 `unauthorized` answer outside `/api/auth/`
+for that slot, or a 401 on its event stream). `POST /api/auth/logout-all`
+("Sign out of all accounts") wipes the jar; the credential store entry is
+deleted once the jar is empty, and by the Windows uninstaller (not when an
+update runs it).
 
 The keys that decrypt the mailbox are not affected by this: as in the web
 app they live only in the page's memory (and its session storage). After a
@@ -93,19 +103,26 @@ answers are complete responses and cannot stream, so in the desktop build
 (`web/src/desktop/events.ts`) instead:
 
 1. the page calls the command `sse_open` with a stream number;
-2. Rust (`sse.rs`) opens `/api/events` with the jar's cookies, parses the
-   event stream and emits each event as the Tauri event `uplance:sse`
-   `{stream, type, data}`;
+2. Rust (`sse.rs`) opens `/api/events?_acct=<slot>` for the page's account
+   slot (the command's `slot` argument; 0 when absent) with the jar's
+   cookies, parses the event stream and emits each event as the Tauri event
+   `uplance:sse` `{stream, type, data}`;
 3. `DesktopEventSource` turns them back into named events, so the rest of
    the web app (`useServerEvents`) is unchanged.
 
 Rust reconnects with a backoff (1 s, doubling to 30 s) when the connection
 drops or stays silent for 75 s; the server's `ready` on the new stream makes
 the page reload what it shows, as in the browser. Without a session cookie
-it waits until the user signs in. A 401 wipes the jar and sends
-`unauthorized`, which signs the page out.
+for the slot it waits until the user signs in. A 401 forgets the slot's
+cookie and sends `unauthorized`, which signs the page out.
 
 ## Notifications, tray, mailto:
+
+With several accounts all of this follows the **active account** (the one
+the window shows): only its event stream is open, so new-mail
+notifications are its own, and a mailto: link or a notification click opens
+in it (compose then offers "Send from account" to pick another). The tray
+lock forgets the keys of every account in the window.
 
 - **New mail** (`web/src/desktop/index.ts`): on `message.added`, while the
   window is not in front, the page checks that the message is new and unseen
