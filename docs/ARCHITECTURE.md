@@ -85,7 +85,10 @@ the query for links); switching accounts loads the page again. A slot's
 cookie is forgotten when that account signs out (`POST /api/auth/logout`
 naming the slot, also when the server cannot be reached) or when the server
 says its session is gone (a 401 `unauthorized` answer outside `/api/auth/`
-for that slot, or a 401 on its event stream). `POST /api/auth/logout-all`
+for that slot, or a 401 on its event stream). The proxy reads the slot
+exactly as the server does (`jar.rs request_slot`): a request the server
+refuses (two values, a value out of range, header and query disagreeing)
+forgets no cookie. `POST /api/auth/logout-all`
 ("Sign out of all accounts") wipes the jar; the credential store entry is
 deleted once the jar is empty, and by the Windows uninstaller (not when an
 update runs it).

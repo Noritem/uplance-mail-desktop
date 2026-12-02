@@ -43,19 +43,33 @@ pub fn parse_slot(v: &str) -> Option<u8> {
     }
 }
 
-/// The slot a request names: the header, else `_acct` in the query, else 0
-/// (what the server does too; it refuses values out of range or in
-/// disagreement, so a wrong guess here only affects which cookie the app
-/// forgets).
-pub fn request_slot(header: Option<&str>, query: Option<&str>) -> u8 {
-    if let Some(s) = header.and_then(parse_slot) {
-        return s;
-    }
-    query
-        .and_then(|q| {
-            q.split('&').find_map(|p| p.strip_prefix("_acct=").and_then(parse_slot))
+/// The slot a request names, read exactly as the server reads it
+/// (internal/httpapi requestSlot): the `X-Uplance-Account` header values and
+/// the `_acct` query values (decoded); none at all is slot 0. More than one
+/// value of either, a value that is not 0..=4, or a header and a query that
+/// disagree is None: the server refuses such a request, and the app must
+/// not forget a cookie for it either.
+pub fn request_slot(headers: &[&str], query: Option<&str>) -> Option<u8> {
+    let qv: Vec<String> = query
+        .map(|q| {
+            url::form_urlencoded::parse(q.as_bytes())
+                .filter(|(k, _)| k == "_acct")
+                .map(|(_, v)| v.into_owned())
+                .collect()
         })
-        .unwrap_or(0)
+        .unwrap_or_default();
+    if headers.len() > 1 || qv.len() > 1 {
+        return None;
+    }
+    let mut slot: Option<u8> = None;
+    for v in headers.iter().copied().chain(qv.iter().map(String::as_str)) {
+        let n = parse_slot(v)?;
+        if slot.is_some_and(|s| s != n) {
+            return None;
+        }
+        slot = Some(n);
+    }
+    Some(slot.unwrap_or(0))
 }
 
 const KEYRING_SERVICE: &str = "cloud.uplance.mail.desktop";
@@ -231,10 +245,17 @@ mod tests {
     fn slots() {
         assert_eq!(session_cookie(0), "__Host-um_session");
         assert_eq!(session_cookie(3), "__Host-um_session_3");
-        assert_eq!(request_slot(Some("2"), Some("_acct=1")), 2);
-        assert_eq!(request_slot(None, Some("a=1&_acct=4")), 4);
-        assert_eq!(request_slot(Some("5"), None), 0);
-        assert_eq!(request_slot(Some("01"), Some("_acct=x")), 0);
-        assert_eq!(request_slot(None, None), 0);
+        assert_eq!(request_slot(&[], None), Some(0));
+        assert_eq!(request_slot(&["2"], None), Some(2));
+        assert_eq!(request_slot(&[], Some("a=1&_acct=4")), Some(4));
+        assert_eq!(request_slot(&["3"], Some("_acct=3")), Some(3));
+        assert_eq!(request_slot(&[], Some("%5Facct=2")), Some(2)); // decoded, like the server
+        // what the server refuses
+        assert_eq!(request_slot(&["2"], Some("_acct=1")), None);
+        assert_eq!(request_slot(&["5"], None), None);
+        assert_eq!(request_slot(&["01"], None), None);
+        assert_eq!(request_slot(&["1", "1"], None), None);
+        assert_eq!(request_slot(&[], Some("_acct=1&_acct=1")), None);
+        assert_eq!(request_slot(&[], Some("_acct=x")), None);
     }
 }

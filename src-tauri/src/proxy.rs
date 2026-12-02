@@ -192,10 +192,11 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     }
     let pq = req.uri().path_and_query().map(|p| p.as_str().to_string()).unwrap_or(path.clone());
     let method = req.method().clone();
-    let slot = request_slot(
-        req.headers().get("x-uplance-account").and_then(|v| v.to_str().ok()),
-        req.uri().query(),
-    );
+    // The slot as the server reads it; None for a request the server refuses
+    // (then no cookie is forgotten below).
+    let named: Vec<&str> =
+        req.headers().get_all("x-uplance-account").iter().map(|v| v.to_str().unwrap_or("x")).collect();
+    let slot = request_slot(&named, req.uri().query());
     let url = format!("{UPSTREAM}{pq}");
 
     let mut rb = state.client.request(method.clone(), url);
@@ -216,7 +217,7 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     // accounts wipes the jar.
     let logout = method == Method::POST && path == "/api/auth/logout";
     let logout_all = method == Method::POST && path == "/api/auth/logout-all";
-    if logout {
+    if let (true, Some(slot)) = (logout, slot) {
         state.jar.forget_slot(slot);
     }
     if logout_all {
@@ -252,7 +253,7 @@ async fn api(app: &AppHandle, req: Request<Vec<u8>>) -> Res {
     let gone = status == StatusCode::UNAUTHORIZED
         && !path.starts_with("/api/auth/")
         && std::str::from_utf8(&bytes).is_ok_and(|s| s.contains("\"unauthorized\""));
-    if gone {
+    if let (true, Some(slot)) = (gone, slot) {
         state.jar.forget_slot(slot);
     }
 
