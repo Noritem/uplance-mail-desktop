@@ -71,7 +71,7 @@ const en = {
 
   // The help column of the env table, by variable (UPLANCEMAIL_BACKUP_ + key);
   // the server's English text is the fallback for one not listed here.
-  "env.S3_ENDPOINT": "S3 endpoint, e.g. https://vault.uplance.cloud",
+  "env.S3_ENDPOINT": "S3 endpoint, e.g. https://s3.example.net",
   "env.S3_BUCKET": "Bucket name",
   "env.S3_ACCESS_KEY": "Access key ID",
   "env.S3_SECRET_KEY": "Secret key",
@@ -150,7 +150,7 @@ const de: Translation<typeof en> = {
   "remote.incomplete": "unvollständig",
   "remote.restore": "Wiederherstellen mit {command} (docs/BACKUP.md).",
 
-  "env.S3_ENDPOINT": "S3-Endpunkt, z. B. https://vault.uplance.cloud",
+  "env.S3_ENDPOINT": "S3-Endpunkt, z. B. https://s3.example.net",
   "env.S3_BUCKET": "Name des Buckets",
   "env.S3_ACCESS_KEY": "Access-Key-ID",
   "env.S3_SECRET_KEY": "Secret Key",

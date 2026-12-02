@@ -141,6 +141,36 @@ export function useLocale(): Locale {
   return useContext(LocaleContext);
 }
 
+/** The same page in each language (/vergleich and /compare). */
+export type LocalePaths = Record<Locale, string>;
+const LocalePathsContext = createContext<LocalePaths | null>(null);
+
+/**
+ * Pins the locale of a subtree: the public guides, whose path names their
+ * language (/vergleich German, /compare English), so a search engine and a
+ * shared link get the language of the URL whatever the visitor's setting.
+ * paths: the page in each language; the DE/EN switch (LanguageSwitch) goes
+ * there as well as saving the choice. <html lang> follows while mounted
+ * (after the provider's effect, which sets the app's).
+ */
+export function LocaleScope({ locale, paths, children }: { locale: Locale; paths: LocalePaths; children: ReactNode }) {
+  const app = useContext(LocaleContext);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    return () => { document.documentElement.lang = current; };
+  }, [locale, app]);
+  return (
+    <LocaleContext.Provider value={locale}>
+      <LocalePathsContext.Provider value={paths}>{children}</LocalePathsContext.Provider>
+    </LocaleContext.Provider>
+  );
+}
+
+/** Inside a LocaleScope: the page in each language; null elsewhere. */
+export function useLocalePaths(): LocalePaths | null {
+  return useContext(LocalePathsContext);
+}
+
 // ---------------------------------------------------------------- formatting
 
 const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat | Intl.PluralRules | Intl.ListFormat>();
@@ -180,7 +210,7 @@ function formatters(locale: Locale, errorText: (e: unknown) => string): Formatte
       let v = n;
       while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
       const digits = i > 0 && v < 10 ? 1 : 0;
-      return `${numberFmt(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(v)} ${units[i]}`;
+      return `${numberFmt(locale, { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(v)} ${units[i]}`;
     },
     list: (items, type = "conjunction") => cached("l" + locale + type, () => new Intl.ListFormat(locale, { type })).format(items),
     error: errorText,

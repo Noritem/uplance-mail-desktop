@@ -98,3 +98,11 @@ export type Endpoint = { host: string; port: number; security: string };
 /** CardDAV / CalDAV endpoints (null when the server has no contacts module). */
 export type DavInfo = { server: string; principalUrl: string; carddavUrl: string; caldavUrl: string; username: string; maxBytes: number; usedBytes: number };
 export type ConnectInfo = { username: string; imap: Endpoint[]; smtp: Endpoint[]; dav?: DavInfo | null };
+
+/** GET /api/referral (internal/referral): counts only, never who signed up. */
+export type Referral = {
+  available: boolean; reason: "" | "disabled" | "domain_mailbox"; code: string; link: string; pending: number; qualified: number;
+  earnedBytes: number; receivedBytes: number; referrerBytes: number; referredBytes: number; capBytes: number; qualifyDays: number;
+  /** The public web host ("" = none configured). */
+  publicHost: string;
+};

@@ -1,5 +1,4 @@
-/* Drop OS: the panel of a Raspberry Pi that keeps Head AI and Claude running.
-   Dressed like Drop (drop.casacloner.com), which is dressed as part of Casa:
+/* The shared design of Drop (drop.casacloner.com), which is dressed as part of Casa:
    a near-black page, translucent cards split by hairlines, white-to-silver
    gradients for the main action and big headlines, grey for everything
    secondary. Inter for text and headings (set in mail.css), JetBrains Mono for
@@ -729,8 +728,7 @@ body { overflow-x: clip; }
 }
 @keyframes shimmer { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
 
-/* Claude */
-.claude-grid { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 1rem; align-items: start; }
+/* Checklists */
 .checklist li { align-items: center; }
 .checklist .step-main { flex: 1; min-width: 0; display: grid; gap: 0.15rem; }
 .checklist small { color: var(--muted); font-size: var(--fs-13); }
@@ -781,7 +779,7 @@ body { overflow-x: clip; }
 
 @media (max-width: 1023px) {
   .section { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .overview-grid, .claude-grid { grid-template-columns: minmax(0, 1fr); }
+  .overview-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 767px) {
   .topbar-inner { padding: 0.55rem 1rem; gap: 0.6rem; flex-wrap: wrap; }

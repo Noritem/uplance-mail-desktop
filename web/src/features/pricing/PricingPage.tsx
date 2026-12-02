@@ -14,6 +14,8 @@ import { isOnion } from "@/lib/env";
 import {
   billingError, money, percent, planName, planText, priceFor, startCheckout, termText, useBillingPlans, useResetOnReturn, yearlySaving,
 } from "./billing";
+import { guidePath } from "@/features/guides/paths";
+import { CustomPlanBlock } from "./CustomPlan";
 import { useT } from "./i18n";
 import { pricingPath } from "./paths";
 import type { BillingState, Interval, Plan } from "./types";
@@ -157,6 +159,8 @@ export function PricingPage() {
                   current={current(p)} actions={actionsFor(p)} />
               ))}
             </div>
+            {data.enabled && <p className="pr-note">{t("page.perAccount")}</p>}
+            {!onion && <CustomPlanBlock sales={data.sales} signedIn={signedIn} />}
             {onion && data.enabled && <OnionBuy href={legalHref(here)} />}
 
             {data.enabled && (
@@ -203,7 +207,11 @@ export function PricingPage() {
                   <li key={k}><Icon name="check" />{t(k)}</li>
                 ))}
               </ul>
-              <p className="pr-all-more"><Link to="/whitepaper#wp-9">{t("all.limits")}</Link></p>
+              <p className="pr-all-more">
+                <Link to="/whitepaper#wp-9">{t("all.limits")}</Link>
+                <Link to={guidePath("ownDomain", locale)}>{t("all.ownDomain")}</Link>
+                <Link to={guidePath("compare", locale)}>{t("all.compare")}</Link>
+              </p>
             </section>
 
           </>
@@ -300,6 +308,16 @@ function features(t: ReturnType<typeof useT>, p: Plan): Feature[] {
     { text: l.maxDomains < 0 ? t("limit.domainsUnlimited") : t("limit.domains", { count: l.maxDomains }) },
     { text: l.maxAliases < 0 ? t("limit.aliasesUnlimited") : t("limit.aliases", { count: l.maxAliases }) },
   ];
+  // Team mailboxes live on own domains: nothing to say without any.
+  if (l.maxDomains !== 0) {
+    out.splice(5, 0, { text: l.maxMailboxes < 0 ? t("limit.mailboxesUnlimited") : t("limit.mailboxes", { count: l.maxMailboxes }) });
+  }
+  // Booking pages right after the team mailboxes (or the domains when there are none).
+  if (typeof l.maxBookingPages === "number") {
+    out.splice(l.maxDomains !== 0 ? 6 : 5, 0, {
+      text: l.maxBookingPages < 0 ? t("limit.bookingPagesUnlimited") : t("limit.bookingPages", { count: l.maxBookingPages }),
+    });
+  }
   if (p.bulkEligible) out.push({ text: t("limit.bulk"), pro: true });
   return out;
 }

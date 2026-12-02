@@ -1,5 +1,5 @@
-tag -
-commit 0bed716cf3fbaf8d90af047c276ea08b1f7f3b11
-tree aa4282da2741f9c4f58d1814157e66994f560706 web
+tag v1.13.0
+commit 1b592ebfbaabdbd89f5b45e8cb31dda4e6a418a8
+tree d07c79d8afc5bd58e50e8daf4ffb1ee20020afc6 web
 tree 10453855633246dd01c19a63713e89804e770f55 internal/dav/davcore
 tree e42c26dca82f2f16690d98644601fbdc00ac7688 cmd/davcore-wasm

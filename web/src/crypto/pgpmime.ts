@@ -168,17 +168,36 @@ function withoutFrom(raw: string): string {
   return kept.join(CRLF) + (m ? raw.slice(m.index) : "");
 }
 
-/** Whether a key carries a user ID with exactly this address. */
-export function keyHasAddress(key: PublicKey, email: string): boolean {
+/**
+ * Whether a key carries a user ID with exactly this address that the key
+ * certified itself (a valid, unrevoked self-certification). A user ID packet
+ * anyone can append without the private key never counts.
+ */
+export async function keyHasAddress(key: PublicKey, email: string): Promise<boolean> {
   const want = email.trim().toLowerCase();
   if (!want) return false;
-  return key.users.some(u => (u.userID?.email ?? "").trim().toLowerCase() === want);
+  for (const u of key.users) {
+    if ((u.userID?.email ?? "").trim().toLowerCase() !== want) continue;
+    try {
+      if (await u.verify()) return true;
+    } catch {
+      // no valid self-certification: not the key's own claim
+    }
+  }
+  return false;
+}
+
+/** The keys of list with a self-certified user ID for email (keyHasAddress). */
+export async function keysWithAddress(list: PublicKey[], email: string): Promise<PublicKey[]> {
+  const out: PublicKey[] = [];
+  for (const k of list) if (await keyHasAddress(k, email)) out.push(k);
+  return out;
 }
 
 /** The keys that may sign for email: those looked up whose user IDs name it. */
 async function signerKeysFor(o: OpenOptions, email: string): Promise<PublicKey[]> {
   if (!email) return [];
-  return (await o.keysFor(email)).filter(k => keyHasAddress(k, email));
+  return keysWithAddress(await o.keysFor(email), email);
 }
 
 // ── reading ────────────────────────────────────────────────────────────────
@@ -217,11 +236,28 @@ export type Security = {
    * revoked rather than that the content was changed. Still never green.
    */
   signerRevoked?: boolean;
+  /**
+   * Whether the browser itself vouches for the key that made a verified
+   * signature (features/mail/keylookup.ts keyTrust): "own", "confirmed" (a
+   * pin the user signed) or "unconfirmed" (only the server offered it).
+   * The mail client sets it for every verified signature; without it (or
+   * unconfirmed) a signature is never green.
+   */
+  signerTrust?: "own" | "confirmed" | "unconfirmed";
 };
 
-/** A green "verified" for the message as shown: all of it, signed for the shown sender. */
+/**
+ * A green "verified" for the message as shown: all of it, signed for the
+ * shown sender, by a key the browser vouches for (own or a confirmed pin,
+ * never one only the server offered: signerTrust).
+ */
 export function verifiedWhole(s: Security | undefined): boolean {
-  return !!s && s.signature === "verified" && !s.partial && !s.fromMismatch;
+  return !!s && s.signature === "verified" && !s.partial && !s.fromMismatch && (s.signerTrust === "own" || s.signerTrust === "confirmed");
+}
+
+/** A good signature for the shown sender by a key only the server vouches for (first contact). */
+export function verifiedUnconfirmed(s: Security | undefined): boolean {
+  return !!s && s.signature === "verified" && !s.partial && !s.fromMismatch && s.signerTrust === "unconfirmed";
 }
 
 export type OpenOptions = {

@@ -6,9 +6,10 @@ import { ButtonLink, Icon } from "@/components/ui";
 import type { IconName } from "@/components/ui";
 import { ContractLinks } from "@/features/contract/ContractLinks";
 import { LegalLinks } from "@/features/legal/LegalLinks";
+import { guidePath } from "@/features/guides/paths";
 import { pricingPath } from "@/features/pricing/paths";
 import { useLocale } from "@/i18n";
-import { BRAND } from "@/lib/brand";
+import { BRAND, sourceURL } from "@/lib/brand";
 import { contentFor, previewDraft, useHomeContent, type HomeContent } from "./content";
 import { useT } from "./i18n";
 import { Stage } from "./Stage";
@@ -157,6 +158,9 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
           {actions}
           <div className="home-more">
             <Link className="home-transparency" to={pricingPath(locale)}>{t("end.pricing")}</Link>
+            <Link className="home-transparency" to={guidePath("ownDomain", locale)}>{t("end.ownDomain")}</Link>
+            <Link className="home-transparency" to={guidePath("compare", locale)}>{t("end.compare")}</Link>
+            <Link className="home-transparency" to={guidePath("move", locale)}>{t("end.move")}</Link>
             <Link className="home-transparency" to={locale === "en" ? "/transparency" : "/transparenz"}>{t("end.transparency")}</Link>
             {!IS_DESKTOP && <a className="home-transparency" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">{t("end.desktop")}</a>}
           </div>
@@ -242,7 +246,12 @@ function StatsPanel({ s, admin }: { s: StatsState; admin: boolean }) {
           )}
           <div><dt>{t("stats.location")}</dt><dd>{st.ramOnly ? t("stats.locationRam") : t("stats.locationValue")}</dd></div>
           {low != null && <div><dt>{t("stats.availability")}</dt><dd><Link to="/status" className="home-avail">{pct(low)}</Link></dd></div>}
-          {admin && st.version && <div><dt>{t("stats.version")}</dt><dd>{st.version}</dd></div>}
+          {admin && st.version && (
+            <div>
+              <dt>{t("stats.version")}</dt>
+              <dd>{st.version} · <a href={sourceURL(st.version)} target="_blank" rel="noopener noreferrer">{t("stats.source")}</a></dd>
+            </div>
+          )}
         </dl>
       )}
     </div>

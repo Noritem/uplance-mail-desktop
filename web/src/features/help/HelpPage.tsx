@@ -7,6 +7,8 @@ import { useToast } from "@/components/providers";
 import {
   Alert, Button, ButtonLink, Field, Input, PageTitle, Panel, PanelHead, Select, Spinner, Status, Textarea,
 } from "@/components/ui";
+import { guidePath } from "@/features/guides/paths";
+import { useLocale } from "@/i18n";
 import { BRAND } from "@/lib/brand";
 import { FaqList } from "./FaqBody";
 import { useT } from "./i18n";
@@ -20,6 +22,7 @@ export function statusTone(s: TicketStatus) {
 /** /help — FAQ for everybody; the contact form and "my requests" when signed in. */
 export function HelpPage() {
   const t = useT();
+  const locale = useLocale();
   const session = useSession();
   const [pub, setPub] = useState<PublicSupport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +39,12 @@ export function HelpPage() {
     <>
       {error && <Alert tone="error">{error}</Alert>}
       {!pub ? !error && <Spinner /> : <FaqList items={pub.faq} empty={t("faq.empty")} />}
+      {/* The public guides (features/guides), in the app's language. */}
+      <p className="help-guides">
+        <span className="faint">{t("guides")}</span>
+        <Link to={guidePath("move", locale)}>{t("guides.move")}</Link>
+        <Link to={guidePath("ownDomain", locale)}>{t("guides.ownDomain")}</Link>
+      </p>
     </>
   );
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { api, errorMessage, isApiError, useSession, useUser } from "@/api";
+import { api, errorMessage, isApiError, useSession, useUser, withAccount } from "@/api";
 import { AppPage, useSignOut } from "@/app/AppPage";
 import { useConfirm, useToast } from "@/components/providers";
 import {
@@ -15,6 +15,7 @@ import { formatAccountNumber } from "@/features/auth/accountNumber";
 import type { Mailbox } from "@/features/mail/types";
 import { mailboxIcon, mailboxLabel } from "@/features/mail/util";
 import { NewPasswordField } from "@/features/auth/PasswordStrength";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import { useKeyStatus } from "@/features/keys/status";
 import { unlockMailbox } from "@/features/keys/UnlockDialog";
 import { StepLine } from "@/features/auth/StepLine";
@@ -27,14 +28,25 @@ import { EffectsSection } from "./EffectsSection";
 import { TwoFactorSection } from "./TwoFactorSection";
 import { Loading, SettingsPage, copyText, describeAgent, fieldError, formatBytes, formatDate, useLoad } from "./common";
 import { useT } from "./i18n";
+import { useT as useBookingT } from "@/features/booking/i18n";
 import { useT as useAliasT } from "./i18nAliases";
-import { APP_SCOPES, type Account, type AppPassword, type AppScope, type ConnectInfo, type Preferences, type SessionRow, type Storage } from "./types";
+import { useT as useInviteT } from "./i18nInvite";
+import { APP_SCOPES, type Account, type AppPassword, type AppScope, type ConnectInfo, type Preferences, type Referral, type SessionRow, type Storage } from "./types";
 
 // ---------------------------------------------------------------- index
+
+/** The invite entry; hidden for mailboxes on a customer's own domain, which take no part. */
+function InviteShortcut() {
+  const ti = useInviteT();
+  const { data } = useLoad<Referral>("/api/referral");
+  if (data?.reason === "domain_mailbox") return null;
+  return <Shortcut href="/settings/invite" icon="users" title={ti("invite.title")} text={ti("invite.homeText")} />;
+}
 
 export function SettingsHome() {
   const t = useT();
   const ta = useAliasT();
+  const tb = useBookingT();
   const user = useUser();
   const signOut = useSignOut();
   return (
@@ -43,10 +55,12 @@ export function SettingsHome() {
       <Shortcuts>
         <Shortcut href="/settings/profile" icon="users" title={t("home.profile")} text={t("home.profile.text")} />
         <Shortcut href="/settings/plan" icon="star" title={t("home.plan")} text={t("home.plan.text")} />
+        <InviteShortcut />
         <Shortcut href="/settings/security" icon="lock" title={t("home.security")} text={t("home.security.text")} />
         <Shortcut href="/settings/encryption" icon="shield" title={t("nav.encryption")} text={t("home.encryption.text")} />
         <Shortcut href="/settings/addresses" icon="at-sign" title={t("home.addresses")} text={t("home.addresses.text")} />
         <Shortcut href="/settings/aliases" icon="eye-off" title={ta("aliases.title")} text={ta("aliases.homeText")} />
+        <Shortcut href="/settings/booking" icon="clock" title={tb("title")} text={tb("homeText")} />
         <Shortcut href="/settings/signature" icon="pen-square" title={t("home.signature")} text={t("home.signature.text")} />
         <Shortcut href="/settings/vacation" icon="sun" title={t("home.vacation")} text={t("home.vacation.text")} />
         <Shortcut href="/settings/forwarding" icon="forward" title={t("home.forwarding")} text={t("home.forwarding.text")} />
@@ -129,6 +143,8 @@ export function ProfilePage() {
           detail={acct.quotaBytes
             ? t("limit.of", { used: formatBytes(acct.usedBytes), max: formatBytes(acct.quotaBytes) })
             : t("profile.storage.noLimit", { used: formatBytes(acct.usedBytes) })} />
+        {/* Nearly full (the meter's amber, 80 %) or full: a larger plan or a custom one. */}
+        {acct.quotaBytes > 0 && acct.usedBytes >= acct.quotaBytes * 0.8 && <NeedMore />}
         {storage && storage.mailboxes.length > 0 && (
           <Rows>
             {storage.mailboxes.filter(m => m.messages > 0 || m.specialUse).map(m => (
@@ -528,7 +544,7 @@ export function ConnectPage() {
                     { label: t("connect.storage"), value: t("limit.of", { used: formatBytes(data.dav.usedBytes), max: formatBytes(data.dav.maxBytes) }) },
                   ]} />
                   <ButtonRow>{copy(data.dav.server)}<span className="muted">{t("connect.copyServer")}</span></ButtonRow>
-                  <p className="muted">{t.rich("connect.davHelp", { link: s => <a className="label-link" href="/api/domains/mobileconfig" download>{s}</a> })}</p>
+                  <p className="muted">{t.rich("connect.davHelp", { link: s => <a className="label-link" href={withAccount("/api/domains/mobileconfig")} download>{s}</a> })}</p>
                 </div>
               </Panel>
             </Section>

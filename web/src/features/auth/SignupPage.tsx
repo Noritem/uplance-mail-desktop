@@ -16,6 +16,7 @@ import { formatAccountNumber } from "./accountNumber";
 import { AccountNumberSecret } from "./AccountNumberSecret";
 import { useT } from "./i18n";
 import { NewPasswordField } from "./PasswordStrength";
+import { dropReferralCode, referralCode } from "./referral";
 import { signupFailure, type SignupAlert } from "./signupFailure";
 import { StepLine } from "./StepLine";
 import { Turnstile } from "./Turnstile";
@@ -58,6 +59,10 @@ export function SignupPage() {
   const errorRef = useRef<HTMLDivElement>(null);
   // The new session, held back until the user has seen their account number.
   const [created, setCreated] = useState<SessionInfo | null>(null);
+  // An invite link was opened in this tab (referral.ts). Nothing asks the
+  // server about the code before the sign-up; an unknown one is ignored
+  // there without a word.
+  const [invite] = useState(() => referralCode() !== "");
   const t = useT();
   const legalHref = useLegalHref();
   const locale = useLocale();
@@ -122,7 +127,9 @@ export function SignupPage() {
       const info = await signUp({
         localPart: localNorm, domain, recoveryEmail: recovery.trim(),
         captchaToken: captcha, acceptTerms: terms, termsVersion: cfg.termsVersion || TERMS_VERSION,
+        referralCode: referralCode(),
       }, password, address, setStep);
+      dropReferralCode();
       setCreated(info);
       setBusy(false);
       setStep(null);
@@ -200,6 +207,7 @@ export function SignupPage() {
     // puts the old value back and swallows the first character typed.
     body = (
       <form onSubmit={submit} className="stack" noValidate onInput={startCaptcha} onChange={startCaptcha}>
+        {invite && <Alert tone="info" icon="sparkles">{t("signup.invited")}</Alert>}
         <Field label={t("signup.address")} hint={addrHint}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
             <Input name="localPart" autoComplete="off" required autoFocus value={local} onChange={e => setLocal(e.target.value)}
@@ -232,7 +240,7 @@ export function SignupPage() {
         {fields.acceptTerms && <small className="hint" style={{ color: "var(--danger-text)" }}>{fields.acceptTerms}</small>}
         {cfg.turnstileSiteKey && (
           <div className="stack" style={{ gap: "0.35rem" }}>
-            {captchaStarted && <Turnstile siteKey={cfg.turnstileSiteKey} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
+            {captchaStarted && <Turnstile siteKey={cfg.turnstileSiteKey} action="signup" frameUrl={cfg.captchaUrl} lang={locale === "en" ? "en" : "de"} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
             <small className="hint">{t.rich("signup.turnstileNotice", {
               privacy: s => <a href={legalHref(locale === "en" ? "/privacy" : "/datenschutz")} target="_blank" rel="noreferrer">{s}</a>,
             })}</small>

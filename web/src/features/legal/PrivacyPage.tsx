@@ -4,8 +4,8 @@ import { HOSTER, LegalLayout, Loading, MailLink, OperatorAddress, Pending, SERVI
 import type { LegalInfo } from "./types";
 
 const STAND = {
-  de: "Stand: 29. November 2026 · Neu in dieser Fassung: genauere Angaben zum Passwort und zum Speicher im Browser; Bewerbungen über die Jobseite; seit 28. November neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
-  en: "Last updated: 29 November 2026 · New in this version: more precise wording on the password and on browser storage; job applications through the jobs page; since 28 November new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
+  de: "Stand: 2. Dezember 2026 · Neu in dieser Fassung: mehrere Konten in einem Browser; Buchungsseiten (Terminbuchung) und Cloudflare Turnstile auch beim Buchen; Einladungsprogramm („Freunde einladen“); genauere Angaben zum Passwort und zum Speicher im Browser; Bewerbungen über die Jobseite; seit 28. November neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
+  en: "Last updated: 2 December 2026 · New in this version: several accounts in one browser; booking pages and Cloudflare Turnstile also when booking; referral program (\"Invite friends\"); more precise wording on the password and on browser storage; job applications through the jobs page; since 28 November new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
 };
 
 // Every statement here must match what the server does (internal/logs, internal/auth,
@@ -119,6 +119,17 @@ function German({ info }: { info: LegalInfo }) {
         Aktivität sowie die Kennung Ihres Browsers (User-Agent), damit Sie Ihre Sitzungen in den Einstellungen sehen und beenden können –
         ohne IP-Adresse. Eine Sitzung wird beim Abmelden oder nach 30 Tagen ohne Aktivität gelöscht (Art. 6 Abs. 1 lit. b DSGVO).
       </p>
+      <h3>Mehrere Konten in einem Browser</h3>
+      <p>
+        Sie können in einem Browser oder in der Desktop-App bis zu fünf Konten gleichzeitig angemeldet halten. Jedes Konto hat eine eigene
+        Sitzung mit eigenem Sitzungs-Cookie; Schlüssel und entschlüsselte Inhalte eines Kontos werden nie in einem anderen Konto verwendet.
+        Da Ihr Browser die Sitzungs-Cookies aller dort angemeldeten Konten bei jeder Anfrage mitsendet, kann unser Server erkennen, dass
+        diese Konten auf demselben Gerät verwendet werden, und sie dadurch miteinander in Verbindung bringen. Für die Kontenübersicht ruft
+        die App Adresse, Anzeigenamen und die Zahl ungelesener Nachrichten im Posteingang der übrigen Konten ab; diese Abfrage verlängert
+        keine Sitzung. Wir speichern diese Verknüpfung nicht gesondert und legen dafür keine IP-Adressen ab. Rechtsgrundlage ist Art. 6
+        Abs. 1 lit. b DSGVO (Bereitstellung der von Ihnen genutzten Funktion für mehrere Konten). Wenn Sie nicht möchten, dass Ihre Konten
+        miteinander verknüpft werden können, verwenden Sie diese bitte in getrennten Browserprofilen.
+      </p>
       <h3>E-Mail-Inhalte und Metadaten</h3>
       <p>
         Wir speichern die E-Mails, die Sie empfangen, senden und ablegen, samt Anhängen, sowie die zugehörigen Metadaten (Absender, Empfänger,
@@ -173,7 +184,9 @@ function German({ info }: { info: LegalInfo }) {
       <p>
         Wenn Sie Benachrichtigungen aktivieren, speichern wir die Push-Adresse (Endpunkt und Schlüssel), die Ihr Browser dafür erzeugt. Die
         Benachrichtigung wird verschlüsselt über den Push-Dienst Ihres Browser-Herstellers (z. B. Google, Mozilla, Apple, Microsoft)
-        übermittelt. Sie können Benachrichtigungen jederzeit in Browser oder Einstellungen abschalten; die Push-Adresse wird dann gelöscht
+        übermittelt. Sie enthält neben ihrem Text und dem Link nur ein zufällig wirkendes Kennzeichen Ihres Kontos (weder Kontonummer noch
+        Adresse), damit ein Klick das richtige Konto öffnet, wenn in Ihrem Browser mehrere angemeldet sind; der Push-Dienst kann es nicht
+        lesen. Sie können Benachrichtigungen jederzeit in Browser oder Einstellungen abschalten; die Push-Adresse wird dann gelöscht
         (Art. 6 Abs. 1 lit. b DSGVO).
       </p>
       <h3>Telegram-Bot (optional)</h3>
@@ -209,6 +222,64 @@ function German({ info }: { info: LegalInfo }) {
         speichern wir nicht. Bewerbungen werden nicht versiegelt und sind nur für die Administration lesbar. Wir löschen eine Bewerbung
         6 Monate nach einer Absage und jede Bewerbung spätestens 12 Monate nach der letzten Änderung. Nach dem Absenden senden wir eine
         automatische Eingangsbestätigung an die angegebene E-Mail-Adresse.
+      </p>
+      <h3>Einladungsprogramm („Freunde einladen“)</h3>
+      <p>
+        Registrieren Sie sich über den Einladungslink eines anderen Nutzers, speichern wir, welches Konto Sie eingeladen hat, und den Stand
+        der Einladung, um Ihnen und dem einladenden Konto den zusätzlichen Speicher gutzuschreiben (Art. 6 Abs. 1 lit. b DSGVO). Gegen
+        Missbrauch prüfen wir nur Daten, die ohnehin vorliegen (Art. 6 Abs. 1 lit. f DSGVO): Alter und Status Ihres Kontos; ob Sie sich
+        frühestens einen Tag nach der Registrierung wieder angemeldet oder nach dem ersten Tag E-Mails versendet haben (nur Zeitpunkte und die
+        tägliche Anzahl, nie Inhalte); ob Sie sich in einem Browser registriert haben, der in das einladende Konto eingeloggt war; und ob Ihre
+        Wiederherstellungsadresse der des einladenden Kontos entspricht (verglichen ohne Groß-/Kleinschreibung, Zusätze wie „+…“ und bei
+        Gmail ohne Punkte). IP-Adressen werden dafür nicht gespeichert. Das einladende Konto sieht nur Zahlen, nie wer sich registriert hat.
+        Der Einladungscode bleibt bis zur Registrierung nur im Sitzungsspeicher Ihres Browsers, ohne Cookies oder Tracking. Abgelehnte und
+        zurückgenommene Einladungen löschen wir 90 Tage nach der Entscheidung; im Übrigen bleibt die Zuordnung bestehen, bis eines der beiden
+        Konten gelöscht wird.
+      </p>
+      <h3>Buchungsseiten (Terminbuchung)</h3>
+      <p>
+        <b>Wenn Sie einen Termin buchen.</b> Nutzer unseres Dienstes können Buchungsseiten (Adressen unter /book/) veröffentlichen. Buchen
+        Sie dort einen Termin, verarbeiten wir den gewählten Termin, Ihren Namen, Ihre E-Mail-Adresse, Ihre optionale Nachricht sowie Ihre
+        Zeitzone und Sprache, um den Termin zwischen Ihnen und dem Gastgeber zu vereinbaren und Ihnen die zugehörigen E-Mails zu senden
+        (Art. 6 Abs. 1 lit. b DSGVO; gegenüber dem Gastgeber, der die Seite betreibt, Art. 6 Abs. 1 lit. f DSGVO). Name, E-Mail-Adresse
+        und Nachricht werden sofort beim Eingang mit dem Schlüssel des Gastgebers verschlüsselt; nur der Gastgeber kann sie lesen, wir
+        nicht. Wie der Gastgeber Ihre Angaben danach verwendet, verantwortet er selbst.
+      </p>
+      <p>
+        <b>Bestätigung per E-Mail (Double-Opt-in).</b> Nach dem Absenden halten wir den Termin 30 Minuten für Sie frei und senden Ihnen eine
+        E-Mail mit einem Bestätigungslink. Sie enthält nur den Zeitpunkt und feste Texte, nichts, was der Gastgeber oder Sie eingegeben haben.
+        Erst wenn Sie bestätigen, ist der Termin gebucht und der Gastgeber erhält eine Benachrichtigung; Sie erhalten dann eine Bestätigung
+        mit Kalenderdatei und Absagelink, gegebenenfalls eine Erinnerung 24 Stunden vor dem Termin und eine Nachricht, wenn der Termin
+        abgesagt wird. Bestätigen Sie nicht, löschen wir die Anfrage mit allen Angaben nach 30 Minuten.
+      </p>
+      <p>
+        <b>Speicherdauer.</b> Neben der verschlüsselten Fassung speichern wir Ihre E-Mail-Adresse, Zeitzone und Sprache lesbar, solange wir
+        Ihnen zu diesem Termin E-Mails senden müssen: bis zum Ende des Termins, bei einer Absage bis zur Absage, bei einer nicht bestätigten
+        Anfrage bis zu deren Ablauf nach 30 Minuten. In der Warteschlange unseres Mailservers bleibt die Adresse, bis die jeweilige E-Mail
+        erledigt ist: zugestellt, endgültig abgewiesen (bei Zustellproblemen höchstens 5 Tage) oder – wenn die Spamprüfung sie zur Prüfung
+        zurückhält – freigegeben oder abgelehnt (höchstens 7 Tage). Danach enthalten Warteschlange und Zustellprotokoll (7 Tage, siehe oben)
+        nur noch die Domain der Adresse; auch aus Fehlermeldungen des empfangenden Servers entfernen wir die Adresse. Die übrigen Angaben zur Buchung (Zeitpunkt, Seite, Status und die verschlüsselten Angaben) löschen wir
+        90 Tage nach dem Termin. Die Benachrichtigung des Gastgebers liegt verschlüsselt in dessen Postfach, bis er sie löscht. In unseren
+        verschlüsselten Sicherungskopien (Abschnitt 9) können diese Daten bis zu sechs Monate länger enthalten sein.
+      </p>
+      <p>
+        <b>Schutz vor Missbrauch.</b> Damit Buchungsseiten nicht zum Versand unerwünschter E-Mails dienen, verwenden wir Cloudflare
+        Turnstile (Abschnitt 6), ein für Menschen unsichtbares Formularfeld, Begrenzungen je Netz und je Gastgeber, die nur im
+        Arbeitsspeicher gehalten werden, und eine Begrenzung je Empfängeradresse. Für Letztere speichern wir je Anfrage 48 Stunden lang einen
+        mit einem geheimen Schlüssel gebildeten Hashwert (HMAC) der Adresse, nicht die Adresse selbst (Art. 6 Abs. 1 lit. f DSGVO). Mit
+        dem Link „Keine weiteren Buchungs-Mails“ in jeder dieser E-Mails bestellen Sie weitere E-Mails von Buchungsseiten an Ihre Adresse
+        ab; dafür speichern wir dauerhaft nur diesen Hashwert. Mit demselben Link können Sie das später wieder rückgängig machen. Die
+        E-Mails werden wie die eigenen E-Mails des Gastgebers auf Spam geprüft (Abschnitt 5). Die Bestätigung, Erinnerung und Absage
+        zählen zu dessen Versandlimits; die erste E-Mail mit dem Bestätigungslink nicht, weil Ihre Adresse da noch nicht bestätigt ist. Ihre IP-Adresse speichern wir nicht. Auf jeder Buchungsseite können Sie die Seite
+        per E-Mail an unsere Abuse-Adresse melden.
+      </p>
+      <p>
+        <b>Wenn Sie eine Buchungsseite betreiben.</b> Titel, Beschreibung, Ort und Verfügbarkeit Ihrer Seite sind öffentlich bzw. werden
+        Buchenden gezeigt und deshalb nicht versiegelt; beim Speichern prüfen wir Titel, Beschreibung und Ort wie E-Mails auf Spam und
+        Phishing (Abschnitt 5). Ihre Kalender bleiben versiegelt. Schalten Sie für eine Seite den Abgleich mit Ihren Kalendern ein,
+        übermittelt Ihr Browser uns nur Beginn und Ende belegter Zeiten der gewählten Kalender – ohne Titel oder andere Inhalte, beschränkt
+        auf die buchbaren Zeiten der Seite im buchbaren Zeitraum (Art. 6 Abs. 1 lit. b DSGVO). Wir sehen dann, wann Sie in diesen Zeiten
+        belegt sind. Die Angaben werden bei jeder Übermittlung ersetzt, beim Ausschalten gelöscht und einen Tag nach ihrem Ende entfernt.
       </p>
 
       <h2>4. Verschlüsselte Speicherung und wer bei uns Zugriff hat</h2>
@@ -294,13 +365,14 @@ function German({ info }: { info: LegalInfo }) {
         Monaten. Je Server-Adresse zählen wir die versendeten Empfänger pro Tag, ohne Adressen.
       </p>
 
-      <h2>6. Cloudflare: DNS und Schutz vor automatisierten Registrierungen</h2>
+      <h2>6. Cloudflare: DNS und Schutz vor automatisierten Registrierungen und Buchungen</h2>
       <p>
-        Auf der Registrierungsseite – und nur dort – verwenden wir Cloudflare Turnstile der Cloudflare, Inc., 101 Townsend St., San Francisco,
-        CA 94107, USA, um Missbrauch durch Bots zu verhindern. Das Turnstile-Skript wird dabei von Cloudflare geladen; Cloudflare verarbeitet
-        insbesondere Ihre IP-Adresse sowie Browser- und Geräteinformationen. Unser Server übermittelt Cloudflare zur Prüfung nur das Ergebnis
-        aus Ihrem Browser, nicht Ihre IP-Adresse. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (Schutz vor massenhaft angelegten
-        Spam-Konten). Eine Übermittlung in die USA ist möglich; Cloudflare ist nach dem EU-U.S. Data Privacy Framework zertifiziert
+        Auf der Registrierungsseite und beim Buchen auf Buchungsseiten – und nur dort – verwenden wir Cloudflare Turnstile der Cloudflare,
+        Inc., 101 Townsend St., San Francisco, CA 94107, USA, um Missbrauch durch Bots zu verhindern. Turnstile läuft dabei nicht in unserer
+        Web-App, sondern in einem eingebetteten Fenster einer eigenen Adresse (Subdomain) von uns; erst dort wird das Turnstile-Skript von
+        Cloudflare geladen. Cloudflare verarbeitet insbesondere Ihre IP-Adresse sowie Browser- und Geräteinformationen. Unser Server
+        übermittelt Cloudflare zur Prüfung nur das Ergebnis aus Ihrem Browser, nicht Ihre IP-Adresse. Rechtsgrundlage ist Art. 6 Abs. 1
+        lit. f DSGVO (Schutz vor massenhaft angelegten Spam-Konten und vor dem Missbrauch von Buchungsseiten für unerwünschte E-Mails). Eine Übermittlung in die USA ist möglich; Cloudflare ist nach dem EU-U.S. Data Privacy Framework zertifiziert
         (Angemessenheitsbeschluss der EU-Kommission, Art. 45 DSGVO). Mehr dazu:{" "}
         <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noreferrer">Datenschutzerklärung von Cloudflare</a>.
       </p>
@@ -389,14 +461,19 @@ function German({ info }: { info: LegalInfo }) {
       <h2>10. Cookies, lokaler Speicher, Tracking und Werbung</h2>
       <p>
         Wir verwenden keine Analyse-, Tracking- oder Werbedienste, keine Social-Media-Plugins und laden keine Schriften oder Skripte von
-        fremden Servern – mit Ausnahme von Cloudflare Turnstile beim Registrieren (Abschnitt 6) und Stripe.js auf der Zahlungsseite
+        fremden Servern – mit Ausnahme von Cloudflare Turnstile beim Registrieren und beim Buchen eines Termins (Abschnitt 6) und Stripe.js auf der Zahlungsseite
         (Abschnitt 7). Auf Ihrem Gerät speichern wir nur, was für den von Ihnen genutzten Dienst unbedingt erforderlich ist (§ 25 Abs. 2
         Nr. 2 TDDDG; für die damit verbundene Verarbeitung Art. 6 Abs. 1 lit. b und f DSGVO). Deshalb gibt es kein Cookie-Banner: Es gäbe
         nichts, worin Sie einwilligen müssten.
       </p>
       <ul>
         <li><b>Sitzungs-Cookie</b> (<code>__Host-um_session</code>, unser eigenes, HttpOnly): hält Sie nach der Anmeldung angemeldet; gesetzt
-          erst beim Anmelden, gelöscht beim Abmelden oder nach 30 Tagen ohne Aktivität.</li>
+          erst beim Anmelden, gelöscht beim Abmelden oder nach 30 Tagen ohne Aktivität. Für jedes weitere Konto im selben Browser ein
+          eigenes (<code>__Host-um_session_1</code> bis <code>_4</code>), dazu im Sitzungsspeicher <code>uplance.account</code>, <code>uplance.account.prev</code> und im lokalen
+          Speicher <code>uplance.account.last</code>: welches Konto dieser Tab zeigt, von welchem aus Sie ein Konto hinzufügen und welches zuletzt ein Tab gezeigt hat (nur Nummern von 0 bis 4);
+          für „In neuem Tab öffnen“ kurz eine Einmal-Nummer (<code>uplance.account.open</code>, höchstens eine Minute). Mit
+          Push-Benachrichtigungen im Cache-Speicher <code>uplance-push</code> das Kennzeichen des Kontos, dem die Benachrichtigungen dieses
+          Browsers gehören (kein Name, keine Adresse), gelöscht beim Abschalten.</li>
         <li><b>Sprache und Anzeige</b> (lokaler Speicher <code>uplance-lang</code>, <code>uplance-effects</code>, Kalenderansicht
           <code>calendar.view</code>, ausgeblendete Kalender <code>calendar.hidden</code>): Ihre gewählten Einstellungen; erst gespeichert,
           wenn Sie sie wählen, ohne Bezug zu Ihrer Person, bis Sie sie ändern oder den Browserspeicher leeren.</li>
@@ -410,12 +487,15 @@ function German({ info }: { info: LegalInfo }) {
         <li><b>Service Worker</b> (<code>/sw.js</code>) und lokaler Speicher <code>uplance.push.bound</code>: nur wenn Sie
           Push-Benachrichtigungen einschalten; das Merkmal zeigt, dass das Abo dieses Browsers an Ihre Sitzung gebunden ist. Beides wird
           beim Abschalten bzw. Abmelden wieder entfernt.</li>
+        <li><b>Einladungen</b> (Sitzungsspeicher <code>um_referral_code</code>; lokaler Speicher <code>um_own_referral_codes</code>): der
+          Einladungscode eines geöffneten Einladungslinks bis zur Registrierung in diesem Tab; und die eigenen Einladungscodes von Konten, die
+          auf diesem Gerät die Seite „Freunde einladen“ geöffnet haben (höchstens fünf), damit Sie sich nicht versehentlich selbst einladen.</li>
         <li><b>Nur für Administratoren</b> (lokaler Speicher <code>uplance.homePreview</code>): der ungespeicherte Entwurf der Startseite
           für die Vorschau; wird nach einer Stunde nicht mehr verwendet.</li>
         <li><b>Zahlungsseite pay.uplance.email</b>: Cookies und lokaler Speicher von Stripe zur Betrugsvermeidung, nur wenn Sie dort eine
           Zahlung beginnen (Abschnitt 7).</li>
-        <li><b>Registrierung</b>: Cloudflare Turnstile liest beim Registrieren Browsermerkmale aus, um automatisierte Anmeldungen zu
-          erkennen; es lädt erst, wenn Sie mit der Registrierung beginnen (Abschnitt 6).</li>
+        <li><b>Registrierung und Terminbuchung</b>: Cloudflare Turnstile liest Browsermerkmale aus, um automatisierte Anmeldungen und
+          Buchungen zu erkennen; es lädt erst, wenn Sie mit der Registrierung bzw. dem Buchungsformular beginnen (Abschnitt 6).</li>
       </ul>
 
       <h2>11. Empfänger</h2>
@@ -433,7 +513,7 @@ function German({ info }: { info: LegalInfo }) {
         Wir speichern Ihre Daten, solange Ihr Konto besteht. Wenn Sie Ihr Konto in den Einstellungen löschen, entfernen wir Postfach, E-Mails,
         Kontakte, Kalender, Einstellungen, Sitzungen, App-Passwörter und Push-Adressen und kündigen laufende kostenpflichtige Pläne.
         Protokolle laufen nach den in Abschnitt 3 genannten Fristen ab (das Prüfprotokoll auch über eine Kontolöschung hinaus),
-        Support-Anfragen, Bewerbungen und Meldungen nach den in Abschnitt 3 genannten Fristen, Mitteilungen über Entscheidungen nach 400 Tagen, die
+        Support-Anfragen, Bewerbungen, Buchungen und Meldungen nach den in Abschnitt 3 genannten Fristen, Mitteilungen über Entscheidungen nach 400 Tagen, die
         akzeptierte Fassung der Nutzungsbedingungen mit dem Konto, Widerrufs- und Kündigungserklärungen nach drei Jahren, Sicherungskopien
         mit dem Sicherungszyklus. Daten, die wir aus rechtlichen Gründen aufbewahren müssen, werden bis zum Ablauf der jeweiligen Frist
         gesperrt.
@@ -512,10 +592,11 @@ function English({ info }: { info: LegalInfo }) {
       <ul>
         <li><b>Account data</b> (account number, addresses, optional display name, a check value derived from your password (never the password itself), optional recovery address, sign-up and last sign-in time, settings, app passwords, two-factor keys) – to provide the service (Art. 6(1)(b) GDPR).</li>
         <li><b>Web sessions</b> (a hash of the session cookie, start, last activity, browser identifier; no IP address) – deleted on sign-out or after 30 days without activity.</li>
+        <li><b>Several accounts in one browser</b> – you can keep up to five accounts signed in in one browser or in the desktop app at the same time. Each account has its own session with its own session cookie; keys and decrypted content of one account are never used in another. Because your browser sends the session cookies of all accounts signed in there with every request, our server can tell that these accounts are used on the same device and can thereby link them. For the account overview the app retrieves the address, display name and number of unread inbox messages of the other accounts; this does not extend any session. We do not store this link separately and keep no IP addresses for it. Legal basis: Art. 6(1)(b) GDPR (providing the multi-account function you use). If you do not want your accounts to be linkable, please use them in separate browser profiles.</li>
         <li><b>Mail content and metadata</b> (messages, attachments, sender, recipients, subject, times, delivery status) – to deliver and store your mail (Art. 6(1)(b)). We do not use your mail for ads or profiling.</li>
         <li><b>Contacts and calendars</b> – only to provide them to you, also via CardDAV/CalDAV (Art. 6(1)(b)).</li>
         <li><b>Logs, without IP addresses</b> (Art. 6(1)(f): protecting the service against abuse) – delivery logs are deleted after <b>7 days</b>; activity logs (sign-ins and failed attempts via web, IMAP, SMTP and CalDAV/CardDAV with time, method and browser or app identifier; security changes) after <b>90 days</b>; the audit log of security-relevant and administrative changes after <b>12 months</b>, also after an account is deleted.</li>
-        <li><b>Push notifications</b> (optional) – the push endpoint your browser creates; delivered encrypted through your browser vendor's push service; removed when you turn notifications off.</li>
+        <li><b>Push notifications</b> (optional) – the push endpoint your browser creates; delivered encrypted through your browser vendor's push service; removed when you turn notifications off. Besides its text and link a notification carries only a random-looking tag of your account (neither account number nor address), so that a click opens the right account when several are signed in; the push service cannot read it.</li>
         <li><b>Telegram bot</b> (optional) – after /subscribe only your Telegram chat id and language, to send you news and incident notices; no names, no messages; /unsubscribe or /stop deletes both at once (Art. 6(1)(a)).</li>
         <li><b>Discord link</b> (optional) – only your Discord user ID, to give you roles on our Discord server (such as “Verified”); Discord learns only that you have an Uplance account (the visible role), and no email address is shared; we keep no Discord name, and the access token only in memory while linking; “Disconnect” or deleting your account removes the roles and the ID (Art. 6(1)(a)).</li>
       </ul>
@@ -585,8 +666,9 @@ function English({ info }: { info: LegalInfo }) {
 
       <h2>Cloudflare</h2>
       <p>
-        The sign-up page – and only that page – uses Cloudflare Turnstile (Cloudflare, Inc., USA) to stop bots; Cloudflare processes your IP
-        address and browser data when the check loads. Our server passes only the check's result to Cloudflare, not your IP address. Data
+        The sign-up page and the booking form of booking pages – and only these – use Cloudflare Turnstile (Cloudflare, Inc., USA) to stop
+        bots. Turnstile does not run in our web app but in an embedded frame served from a separate address (subdomain) of ours; only there
+        is Cloudflare's script loaded. Cloudflare processes your IP address and browser data when the check loads. Our server passes only the check's result to Cloudflare, not your IP address. Data
         may be transferred to the USA; Cloudflare is certified under the EU-U.S. Data Privacy Framework (Art. 45 GDPR). Our DNS is hosted at
         Cloudflare. Web traffic and mail do not go through Cloudflare; no mail content or account data is sent to Cloudflare.
       </p>
@@ -632,6 +714,62 @@ function English({ info }: { info: LegalInfo }) {
         last change. After you apply, we send an automatic confirmation of receipt to the e-mail address you gave.
       </p>
 
+      <h2>Referral program ("Invite friends")</h2>
+      <p>
+        If you sign up through another user's invite link, we store which account invited you and the state of the referral, so we can
+        credit you both with extra storage (Art. 6(1)(b) GDPR). To prevent abuse we only check data we already hold (Art. 6(1)(f) GDPR):
+        your account's age and status; whether you signed in again at least a day after signing up or sent email after the first day
+        (timestamps and daily counts only, never content); whether you signed up in a browser that was signed in to the inviting account;
+        and whether your recovery address matches the inviting account's (compared ignoring case, "+…" tags and, for Gmail, dots). No IP
+        addresses are stored for this. The inviting account only sees numbers, never who signed up. The invite code stays only in your
+        browser's session storage until you sign up, without cookies or tracking. Refused and revoked referrals are deleted 90 days after
+        the decision; otherwise the link between the two accounts is kept until one of the accounts is deleted.
+      </p>
+
+      <h2>Booking pages</h2>
+      <p>
+        <b>When you book an appointment.</b> Users of our service can publish booking pages (addresses under /book/). If you book an
+        appointment there, we process the chosen time, your name, your e-mail address, your optional note and your time zone and language,
+        to arrange the appointment between you and the host and to send you the related e-mails (Art. 6(1)(b) GDPR; towards the host who
+        runs the page, Art. 6(1)(f) GDPR). Your name, e-mail address and note are encrypted with the host's key the moment they arrive; only
+        the host can read them, we cannot. The host is responsible for how they use your details afterwards.
+      </p>
+      <p>
+        <b>Confirmation by e-mail (double opt-in).</b> After you submit, we hold the time for you for 30 minutes and send you an e-mail with
+        a confirm link. It contains only the time and fixed text, nothing the host or you entered. Only when you confirm is the appointment
+        booked and the host notified; you then get a confirmation with a calendar file and a cancel link, where applicable a reminder 24
+        hours before, and a message if the appointment is cancelled. If you do not confirm, we delete the request with all details after
+        30 minutes.
+      </p>
+      <p>
+        <b>Retention.</b> Besides the encrypted copy, we keep your e-mail address, time zone and language readable as long as we have to send
+        you e-mails about this appointment: until the appointment is over, until a cancellation, or, for an unconfirmed request, until it
+        expires after 30 minutes. In our mail server's queue the address stays until the respective e-mail is done: delivered, finally
+        refused (at most 5 days if delivery fails) or, if the spam check holds it for review, released or rejected (at most 7 days). After
+        that the queue and the delivery log (7 days) only show the address's domain; we also remove the address from error messages of the
+        receiving server. The other booking data (time,
+        page, status and the encrypted details) is deleted 90 days after the appointment. The host's notification stays encrypted in their
+        mailbox until they delete it. Our encrypted backups may hold this data for up to six months longer.
+      </p>
+      <p>
+        <b>Preventing abuse.</b> So that booking pages cannot be used to send unwanted e-mail, we use Cloudflare Turnstile (see "Cloudflare"),
+        a form field people do not see, limits per network and per host held in memory only, and a limit per recipient address. For the
+        latter we keep, for 48 hours per request, a hash of the address made with a secret key (HMAC), not the address itself (Art. 6(1)(f)
+        GDPR). The "No more booking mail" link in each of these e-mails stops further e-mail from booking pages to your address; for that we
+        keep only this hash, permanently; the same link undoes it later. The e-mails are spam-checked like the host's own mail. The
+        confirmation, reminder and cancellation count towards the host's sending limits; the first e-mail with the confirm link does not,
+        because your address is not confirmed yet.
+        We do not store your IP address. On every booking page you can report the page by e-mail to our abuse address.
+      </p>
+      <p>
+        <b>If you run a booking page.</b> Your page's title, description, location and availability are public or shown to people who book,
+        so they are not sealed; when you save the page, we check title, description and location for spam and phishing like e-mail. Your
+        calendars stay sealed. If you switch on the calendar check for a page, your browser sends us only the start and end of busy times in
+        the chosen calendars – no titles or other content, limited to the page's bookable hours within the bookable period (Art. 6(1)(b)
+        GDPR). We then know when you are busy at those times. The data is replaced with each upload, deleted when you switch the check off,
+        and removed a day after it ends.
+      </p>
+
       <h2>Backups, cookies and local storage, no tracking</h2>
       <p>
         We back up the database and all mail daily; backups are encrypted before they leave the server and are stored at {HOSTER.en}.
@@ -640,19 +778,20 @@ function English({ info }: { info: LegalInfo }) {
         {info.davSealed
           ? " Likewise, copies made before contacts and calendars were sealed may still hold them readable; they are deleted after six months at the latest."
           : null}{" "}
-        No analytics, no tracking, no ads, and no third-party scripts except Cloudflare Turnstile when you sign up and Stripe.js on the
+        No analytics, no tracking, no ads, and no third-party scripts except Cloudflare Turnstile when you sign up or book an appointment and Stripe.js on the
         payment page. On your device we store only what the service you use strictly needs (§ 25(2) no. 2 TDDDG), so there is no cookie
         banner: there is nothing to consent to.
       </p>
       <ul>
-        <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity.</li>
+        <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity. One more for each further account in the same browser (<code>__Host-um_session_1</code> to <code>_4</code>), plus session storage <code>uplance.account</code>, <code>uplance.account.prev</code> and local storage <code>uplance.account.last</code>: which account this tab shows, which one you added an account from, and which one a tab showed last (only numbers from 0 to 4); for "Open in a new tab" briefly a one-time number (<code>uplance.account.open</code>, one minute at most). With push notifications, Cache Storage <code>uplance-push</code> holds the tag of the account this browser's notifications belong to (no name, no address), deleted when you turn them off.</li>
         <li><b>Language and display</b> (local storage <code>uplance-lang</code>, <code>uplance-effects</code>, calendar view <code>calendar.view</code>, hidden calendars <code>calendar.hidden</code>): your chosen settings, stored only once you choose them.</li>
         <li><b>Decryption in the browser</b> (local storage <code>uplance.v2.*</code>, session storage <code>uplance.k.*</code>): the sign-in scheme of your account and a random key that keeps your unlocked mailbox open across a reload; session storage ends with the tab or when you lock.</li>
         <li><b>This tab only</b> (session storage <code>uplance-chunk-reload</code>, <code>uplance.accountNumberLater</code>, <code>uplance.recoveryKeyLater</code>): when the page last reloaded itself after an update (prevents loops) and that you chose "Later" on a reminder; ends with the tab. Likewise <code>uplance.termsNoticeHidden</code>: that you closed the notice about changed terms for this tab.</li>
         <li><b>Service worker</b> (<code>/sw.js</code>) and local storage <code>uplance.push.bound</code>: only if you turn on push notifications; the flag records that this browser's subscription is bound to your session. Both are removed when you turn them off or sign out.</li>
+        <li><b>Invitations</b> (session storage <code>um_referral_code</code>; local storage <code>um_own_referral_codes</code>): the invite code of an opened invite link until you sign up in this tab; and the own invite codes of accounts that opened the "Invite friends" page on this device (at most five), so you do not invite yourself by accident.</li>
         <li><b>Administrators only</b> (local storage <code>uplance.homePreview</code>): the unsaved homepage draft for the preview; no longer used after one hour.</li>
         <li><b>Payment page</b>: Stripe's cookies and local storage for fraud prevention, only when you start a payment there.</li>
-        <li><b>Sign-up</b>: Cloudflare Turnstile reads browser features to detect automated sign-ups; it loads only once you start signing up.</li>
+        <li><b>Sign-up and booking</b>: Cloudflare Turnstile reads browser features to detect automated sign-ups and bookings; it loads only once you start signing up or filling in the booking form.</li>
       </ul>
 
       <h2>Recipients, retention, deletion</h2>
@@ -661,7 +800,8 @@ function English({ info }: { info: LegalInfo }) {
         backups), Cloudflare and Stripe (as described), block-list services (as described) and, for notifications, your browser's push
         service receive data, and authorities where the law requires it (Art. 6(1)(c)) – we cannot hand over IP addresses because we do not
         store them. Deleting your account removes your mailbox, mail, contacts, calendars, settings, sessions and app passwords and cancels
-        paid plans; logs expire after 7 days / 90 days / 12 months (the audit log also after deletion), decision notices after 400 days,
+        paid plans; logs expire after 7 days / 90 days / 12 months (the audit log also after deletion), bookings as described under
+        "Booking pages", decision notices after 400 days,
         withdrawal and cancellation declarations after three years, backups with their rotation. We keep the version of the terms you
         accepted, and when, for the life of the account.
       </p>

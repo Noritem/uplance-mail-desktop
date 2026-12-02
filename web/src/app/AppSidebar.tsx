@@ -3,19 +3,21 @@
 // group of admin pages the viewer may open, adminNav.ts; the group's pages
 // are a row of links on the page itself, features/admin/AdminTabs.tsx; the
 // notification bell beside the label for admins), and the person with
-// sign-out pinned at the bottom. Below 900px it is a drawer.
+// sign-out pinned at the bottom (with several accounts in this browser, the
+// account menu: AccountMenu.tsx). Below 900px it is a drawer.
 
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { staffNeeds2FA, useServerEvents, useSession, useUser } from "@/api";
 import { NotificationBell } from "@/features/admin/notifications/NotificationBell";
 import { SeasonDecor } from "@/components/effects";
 import { Brand } from "@/components/shell";
-import { Avatar, Button, Icon, type IconAlias, type IconName } from "@/components/ui";
+import { Button, Icon, type IconAlias, type IconName } from "@/components/ui";
 import { ContractLinks } from "@/features/contract/ContractLinks";
 import { useMailboxes } from "@/features/mail/hooks";
 import { MailFolders } from "@/features/mail/Sidebar";
 import { useT, type CommonKey } from "@/i18n";
 import { adminGroupsFor, adminPageAt, type AdminGroup } from "./adminNav";
+import { AccountButton } from "./AccountMenu";
 import { useSignOut, type MailNav } from "./AppPage";
 
 // except: sub-paths that have their own item (they do not also light this one up).
@@ -24,9 +26,10 @@ type Item = { href: string; label: CommonKey; icon: IconName | IconAlias; end?: 
 const ACCOUNT: Item[] = [
   { href: "/contacts", label: "nav.contacts", icon: "users" },
   { href: "/calendar", label: "nav.calendar", icon: "calendar" },
-  { href: "/settings", label: "nav.settings", icon: "settings", except: ["/settings/encryption", "/settings/aliases"] },
+  { href: "/settings", label: "nav.settings", icon: "settings", except: ["/settings/encryption", "/settings/aliases", "/settings/booking"] },
   { href: "/settings/encryption", label: "nav.encryption", icon: "shield" },
   { href: "/settings/aliases", label: "nav.aliases", icon: "eye-off" },
+  { href: "/settings/booking", label: "nav.booking", icon: "clock" },
   { href: "/domains", label: "nav.domains", icon: "globe" },
   { href: "/help", label: "nav.help", icon: "message" },
 ];
@@ -73,9 +76,7 @@ export function AppSidebar({ id, mailNav, onClose }: { id: string; mailNav?: Mai
         <ContractLinks variant="sidebar" />
       </div>
       <div className="sb-user">
-        <Avatar name={user.displayName || user.email} />
-        <span title={user.email}>{user.email}</span>
-        <Button size="sm" square variant="plain" icon="logout" aria-label={t("nav.signOut")} tooltip={t("nav.signOut")} onClick={signOut} />
+        <AccountButton onSignOut={signOut} />
       </div>
     </aside>
   );

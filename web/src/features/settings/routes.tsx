@@ -26,6 +26,8 @@ export const settingsRoutes: RouteObject[] = [
   { path: "/settings/addresses", element: page(settings("AddressesPage")) },
   // Hide-my-email aliases (internal/aliases).
   { path: "/settings/aliases", element: page(settings("AliasesPage")) },
+  // Invite friends: the referral link and its counts (internal/referral).
+  { path: "/settings/invite", element: page(settings("InvitePage")) },
   { path: "/settings/signature", element: page(settings("SignaturePage")) },
   { path: "/settings/vacation", element: page(settings("VacationPage")) },
   { path: "/settings/forwarding", element: page(settings("ForwardingPage")) },

@@ -7,12 +7,12 @@
 import { ApiError, api, isApiError, setCsrfToken } from "@/api/client";
 import type { SessionInfo } from "@/api/session";
 import {
-  b64, deriveAccount as deriveAccountRaw, legacyPasswordForm, normalizeAppPassword, normalizeRecoveryKey, newRecoveryKey as makeRecoveryKey, openClientBox,
+  b64, deriveAccount as deriveAccountRaw, legacyPasswordForm, normalizeAppPassword, normalizeRecoveryKey, newRecoveryKey as makeRecoveryKey, openClientBox, openClientBoxPin,
   openPrivateKey, randomBytes, sealClientBox, secretKEK, sha256, slotAAD, unb64, unwrapAK, wrapAK, WeakKDFError,
   type AccountKeys, type KDF, type Unlocked,
 } from "./kdf";
 import { t as tAuth } from "@/features/auth/i18n";
-import { getKeyring, setKeyring } from "./keys";
+import { getKeyring, requestConfirm, setKeyring } from "./keys";
 import { makeGeneration, runSetup } from "./setup";
 import { openOlderSlots, openRecoverySlots, openSlots } from "./slots";
 
@@ -68,6 +68,7 @@ function fieldError(field: string, message: string): ApiError {
 function wipe(k: AccountKeys | null) {
   k?.authKey.fill(0);
   k?.kek.fill(0);
+  k?.pinKey.fill(0);
 }
 
 /** deriveAccount, with parameters the server sent that are out of bounds as a field error. */
@@ -177,7 +178,7 @@ async function refuseIfSeenV2(ids: string[]): Promise<void> {
  *   v2. A tab signed in to an account really still on v1 is a session from
  *   before sign-in v2; signing out and in again switches it (signIn).
  */
-async function fetchMaterial(): Promise<KeyMaterial> {
+async function fetchMaterial(sendsNoSecret = false): Promise<KeyMaterial> {
   const mat = await api.get<KeyMaterial>("/api/keys/slots");
   const kr = getKeyring();
   const own = tabUser?.id ?? kr?.userId;
@@ -188,25 +189,78 @@ async function fetchMaterial(): Promise<KeyMaterial> {
     await rememberV2(["user:" + mat.userId]);
     return mat;
   }
+  // Nothing is sent with this material (the recovery key opens slots here):
+  // v1 material is harmless then.
+  if (sendsNoSecret) return mat;
   if (kr || tabUser?.authVersion === 2 || browserSawV2()) throw fieldError("password", tAuth("keys.noPassword"));
   await refuseIfSeenV2(["user:" + mat.userId]);
   return mat;
 }
 
-/**
- * The one-time switch at sign-in (409 password_required) for a login this
- * browser never saw on v2. When it has seen another account on v2, the
- * password goes only after the user confirmed, in words, that this account
- * is one still on the old sign-in: a lying server would otherwise just ask
- * for every new login's password. Without a way to ask, it is refused.
- */
-function confirmPasswordPath(): boolean {
-  if (!browserSawV2()) return true;
+// The desktop app (VITE_DESKTOP build) pins its own copy of this code, so a
+// lying server must not get the password out of it with a status code.
+// import.meta.env is missing outside Vite (scripts/crypto-check.mjs).
+function desktopBuild(): boolean {
   try {
-    return typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(tAuth("keys.confirmV1"));
+    return import.meta.env?.VITE_DESKTOP === "1";
   } catch {
     return false;
   }
+}
+
+/**
+ * Every path that would send the password itself (sign-in v1: the switch at
+ * sign-in, the unlock and the re-auth calls of a session from before v2).
+ * The desktop app refuses outright. The web app goes on only after the user
+ * confirmed a warning, every time and in every profile (an empty profile, a
+ * private window or a new device too): a lying server would otherwise ask
+ * every fresh browser for the password. Without a way to ask, it is
+ * refused. Throws when refused; nothing has been sent then.
+ */
+async function allowPasswordPath(): Promise<void> {
+  if (desktopBuild()) throw fieldError("password", tAuth("keys.v1Desktop"));
+  const ok = await requestConfirm({ title: tAuth("keys.confirmV1Title"), body: tAuth("keys.confirmV1"), ok: tAuth("keys.confirmV1Ok"), danger: true });
+  if (!ok) throw fieldError("password", tAuth("keys.v1Cancelled"));
+}
+
+// ── the address a new key certifies ───────────────────────────────────────
+//
+// A new key generation carries the account's address as its user ID, and
+// the address comes from the server (the sign-in answer, /api/me), as does
+// the decision that a new generation is due (needsSetup, activeByOther). A
+// lying server could have the browser certify another address (an alias,
+// say). So the address is checked against what the user typed (sign-up,
+// sign-in with the address) or else shown to the user to confirm before
+// any key is made (pre-audit L2).
+
+// The address the user typed in this sign-in or sign-up (canonical), until
+// finishSignIn has used it.
+let typedAddress: string | null = null;
+
+/**
+ * The address a new key may certify, checked strictly: printable ASCII only
+ * (no spaces, control characters or look-alikes that case folding would
+ * merge), a plain addr-spec, lowercase. null when it is not one.
+ */
+export function strictAddress(raw: string): string | null {
+  if (typeof raw !== "string" || raw.length > 254 || !/^[!-~]+$/.test(raw)) return null;
+  const e = raw.toLowerCase(); // ASCII only here: no folding of other scripts
+  return /^[a-z0-9](?:[a-z0-9._+-]{0,63})@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(e) && !e.includes("..") ? e : null;
+}
+
+/**
+ * The address a new key certifies: the server's value, checked strictly
+ * (strictAddress), and either the address the user typed or one the user
+ * confirms now in the app's dialog. Returns exactly that checked value, which
+ * the caller passes to key generation; throws (nothing made) otherwise.
+ */
+async function confirmCertifiedAddress(email: string, typed: string | null): Promise<string> {
+  const e = strictAddress(email ?? "");
+  if (!e) throw fieldError("password", tAuth("keys.addressRefused"));
+  if (typed && typed === e) return e;
+  const ok = await requestConfirm({ title: tAuth("keys.confirmAddressTitle"), body: tAuth("keys.confirmAddress", { address: e }), ok: tAuth("keys.confirmAddressOk"), danger: false });
+  if (!ok) throw fieldError("password", tAuth("keys.addressRefused"));
+  return e;
 }
 
 /**
@@ -214,8 +268,12 @@ function confirmPasswordPath(): boolean {
  * keyring. keep: add to what this tab already holds (an older password
  * opening an older generation must not lock the current one).
  */
-async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, keep = false): Promise<void> {
-  if (keep && aks.length > 0 && getKeyring()?.userId === mat.userId) {
+async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, keep = false, pinKey?: Uint8Array | null): Promise<void> {
+  // The pin key (pins.ts): the one given (an unlock with the current
+  // password), else the one this tab holds for the same account.
+  const cur = getKeyring();
+  const pk = pinKey ? pinKey.slice() : cur?.userId === mat.userId ? cur.pinKey : undefined;
+  if (keep && aks.length > 0 && cur?.userId === mat.userId) {
     const fresh = new Set(aks.map(u => u.generation));
     aks = [...aks, ...unlocked.filter(u => !fresh.has(u.generation))];
   }
@@ -232,11 +290,71 @@ async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, ke
   }
   if (keys.length === 0) throw fieldError("password", tAuth("keys.wrongPassword"));
   unlocked = aks;
-  setKeyring({ userId: mat.userId, keys });
+  setKeyring({ userId: mat.userId, keys, ...(pk ? { pinKey: pk } : {}) });
   if (persist) await saveBox(mat.userId, aks).catch(e => console.warn("reload box not saved", e));
 }
 
+// ── staying unlocked across reloads (an option per device) ────────────────
+//
+// K sits in sessionStorage, which browsers write to disk for session
+// restore; with the session cookie on the same device it opens the server's
+// client_box (pre-audit L3). Users can turn that off for this device: then
+// nothing survives a reload, and a reload asks for the password again.
+// (A non-extractable WebCrypto key that wraps K would have to live in
+// IndexedDB to survive a reload, which is on disk as well, so it is not
+// used.)
+
+const reloadPref = "uplance.reloadUnlock";
+
+/** Whether this device keeps the mailbox unlocked across reloads (default: yes). */
+export function reloadUnlockEnabled(): boolean {
+  try {
+    return localStorage.getItem(reloadPref) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Turns staying unlocked across reloads on or off for this device. Off
+ * forgets this tab's K and deletes the server's box at once; on saves the
+ * box for what this tab holds.
+ */
+export async function setReloadUnlock(on: boolean): Promise<void> {
+  try {
+    if (on) localStorage.removeItem(reloadPref);
+    else localStorage.setItem(reloadPref, "0");
+  } catch {
+    // no localStorage: the default (on) stays
+  }
+  if (!on) {
+    clearReloadKeys();
+    await api.delete("/api/keys/client-unlock").catch(() => undefined);
+    return;
+  }
+  const kr = getKeyring();
+  if (kr && unlocked.length > 0) await saveBox(kr.userId, unlocked).catch(e => console.warn("reload box not saved", e));
+}
+
+/**
+ * Removes this tab's reload keys: of userId only (the other accounts signed
+ * in in this browser keep theirs, api/account.ts), or of every account.
+ */
+function clearReloadKeys(userId?: number): void {
+  try {
+    if (userId !== undefined) {
+      sessionStorage.removeItem(storageKey(userId));
+      return;
+    }
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith("uplance.k.")) sessionStorage.removeItem(key);
+    }
+  } catch { /* ignore */ }
+}
+
 async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
+  if (!reloadUnlockEnabled()) return; // a reload asks again
   let k: Uint8Array | null = null;
   try {
     const s = sessionStorage.getItem(storageKey(userId));
@@ -248,7 +366,8 @@ async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
     k = randomBytes(32);
     sessionStorage.setItem(storageKey(userId), b64(k));
   }
-  const box = await sealClientBox(k, userId, aks);
+  const kr = getKeyring();
+  const box = await sealClientBox(k, userId, aks, kr?.userId === userId ? kr.pinKey : null);
   await api.put("/api/keys/client-unlock", { box: b64(box) });
 }
 
@@ -258,15 +377,19 @@ async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
  * dialog), older generations under an earlier salt are tried too, and what
  * opens is added to the tab's keyring.
  */
-async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, onStep?: OnStep, password?: string): Promise<string | undefined> {
+async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, onStep?: OnStep, password?: string, typed: string | null = null): Promise<string | undefined> {
   let recoveryKey: string | undefined;
   if (mat.needsSetup) {
+    const certified = await confirmCertifiedAddress(email, typed);
     onStep?.("setup");
-    recoveryKey = (await runSetup(mat, keys.kek, keys.authKey, email)) || undefined;
+    recoveryKey = (await runSetup(mat, keys.kek, keys.authKey, certified)) || undefined;
     mat = await fetchMaterial();
   }
   onStep?.("unlock");
   const aks = await openSlots(mat, keys.kek);
+  // The pin key only from the account's current password on v2: an earlier
+  // password (older slots only) derives another one.
+  const pinKey = mat.version === 2 && aks.length > 0 ? keys.pinKey : null;
   if (password !== undefined) {
     const skip = new Set(aks.map(u => u.generation));
     aks.push(...await openOlderSlots(mat, password, skip));
@@ -274,7 +397,7 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
     const typed = legacyPasswordForm(password);
     if (typed !== null) aks.push(...await openOlderSlots(mat, typed, skip, true));
   }
-  await adoptKeys(mat, aks, true, password !== undefined);
+  await adoptKeys(mat, aks, true, password !== undefined, pinKey);
   return recoveryKey;
 }
 
@@ -282,11 +405,14 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
 
 /**
  * Password sign-in: prelogin, Argon2id, then the v2 login. An account still
- * on v1 answers 409 password_required: the sign-in goes once more with the
- * password too, which switches it to v2 (the last time the server sees it).
+ * on v1 answers 409 password_required: after the user confirmed a warning
+ * (allowPasswordPath; never in the desktop app) the sign-in goes once more
+ * with the password too, which switches it to v2 on the server (the last
+ * time the server sees it).
  */
 export async function signIn<T extends object>(login: string, password: string, onStep?: OnStep): Promise<SessionInfo | T> {
   const pre = await api.post<Prelogin>("/api/auth/prelogin", { login });
+  typedAddress = login.includes("@") ? strictAddress(login.trim()) : null;
   onStep?.("derive");
   let keys = await deriveAccount(password, unb64(pre.salt), pre.kdf);
   const attempt = async (keys: AccountKeys): Promise<SessionInfo | T> => {
@@ -300,7 +426,7 @@ export async function signIn<T extends object>(login: string, password: string, 
       if (!isApiError(e, "password_required")) throw e;
       // Only for a login this browser never saw on v2 (the one-time switch).
       await refuseIfSeenV2(loginIds(login));
-      if (!confirmPasswordPath()) throw fieldError("password", tAuth("keys.noPassword"));
+      await allowPasswordPath();
       return api.post<SessionInfo | T>("/api/auth/login", { ...body, password });
     }
   };
@@ -319,6 +445,7 @@ export async function signIn<T extends object>(login: string, password: string, 
     }
   } catch (e) {
     wipe(keys);
+    typedAddress = null;
     throw e;
   }
   wipe(held);
@@ -334,6 +461,8 @@ export async function signIn<T extends object>(login: string, password: string, 
 export async function finishSignIn(info: SessionInfo, onStep?: OnStep): Promise<SessionInfo> {
   const keys = held;
   held = null;
+  const typed = typedAddress;
+  typedAddress = null;
   setCsrfToken(info.csrfToken); // the calls below need it before adopt()
   if (info.user) setTabUser(info.user);
   if (info.keys?.version === 2 || info.user?.authVersion === 2) await rememberV2(userIds(info.user ?? {}));
@@ -345,10 +474,11 @@ export async function finishSignIn(info: SessionInfo, onStep?: OnStep): Promise<
     return info;
   }
   try {
-    const recoveryKey = await unlockWith(info.keys, keys, info.user.email, onStep);
+    const recoveryKey = await unlockWith(info.keys, keys, info.user.email, onStep, undefined, typed);
     if (recoveryKey) return { ...info, recoveryKey };
   } catch (e) {
     console.warn("mailbox not unlocked at sign-in", e);
+    return { ...info, keyError: e }; // the next screen says why (features/keys/keyFailure.ts)
   } finally {
     wipe(keys);
   }
@@ -370,7 +500,9 @@ export async function signUp(body: Record<string, unknown>, password: string, em
   }
   wipe(held);
   held = keys;
-  // The new account's key carries the address the user picked.
+  // The new account's key carries the address the user picked: the server's
+  // answer must name the same one, or the user is asked (finishSignIn).
+  typedAddress = strictAddress(email.trim());
   return finishSignIn({ ...info, user: { ...info.user, email: info.user.email || email } }, onStep);
 }
 
@@ -414,6 +546,7 @@ export async function resetPassword<T extends object>(token: string, password: s
   }
   wipe(held);
   held = keys;
+  typedAddress = null; // the address comes from the server: the user confirms it (confirmCertifiedAddress)
   return isSession(r) ? finishSignIn(r, onStep) : r;
 }
 
@@ -439,6 +572,7 @@ export async function setupAccount<T extends object>(token: string, password: st
   }
   wipe(held);
   held = keys;
+  typedAddress = null; // the address comes from the server: the user confirms it (confirmCertifiedAddress)
   return isSession(r) ? finishSignIn(r, onStep) : r;
 }
 
@@ -452,6 +586,7 @@ export async function unlockWithPassword(password: string, onStep?: OnStep): Pro
   try {
     if (mat.version !== 2) {
       // fetchMaterial refused this for an account seen on v2.
+      await allowPasswordPath();
       const r = await api.post<{ unlocked: boolean; keys?: KeyMaterial; recoveryKey?: string }>("/api/keys/unlock",
         { password, authKey: b64(keys.authKey) });
       if (!r.keys) return { recoveryKey: r.recoveryKey };
@@ -472,7 +607,7 @@ export async function unlockWithRecoveryKey(recoveryKey: string, onStep?: OnStep
   const wrong = () => fieldError("recoveryKey", tAuth("keys.wrongRecovery"));
   const norm = normalizeRecoveryKey(recoveryKey);
   if (!norm) throw wrong();
-  const mat = await fetchMaterial();
+  const mat = await fetchMaterial(true);
   onStep?.("unlock");
   const aks = await openRecoverySlots(mat, norm);
   if (aks.length === 0) throw wrong();
@@ -490,6 +625,10 @@ async function myEmail(): Promise<string> {
 
 /** After a reload: opens the box this tab left on the server. False when the tab has none. */
 export async function restoreKeys(userId: number): Promise<boolean> {
+  if (!reloadUnlockEnabled()) {
+    clearReloadKeys();
+    return false;
+  }
   let k: Uint8Array;
   try {
     const s = sessionStorage.getItem(storageKey(userId));
@@ -501,9 +640,10 @@ export async function restoreKeys(userId: number): Promise<boolean> {
   try {
     const { box } = await api.get<{ box: string }>("/api/keys/client-unlock");
     const aks = await openClientBox(k, userId, unb64(box));
+    const pinKey = await openClientBoxPin(k, userId, unb64(box));
     const mat = await fetchMaterial();
     if (mat.userId !== userId) return false;
-    await adoptKeys(mat, aks, false);
+    await adoptKeys(mat, aks, false, false, mat.version === 2 ? pinKey : null);
     return true;
   } catch (e) {
     if (isApiError(e, "not_found")) {
@@ -514,18 +654,21 @@ export async function restoreKeys(userId: number): Promise<boolean> {
 }
 
 /** Sign-out: the keyring, this tab's K and (with server) the server's box go. */
-export async function forgetKeys(server = true): Promise<void> {
+export async function forgetKeys(server = true, allAccounts = false): Promise<void> {
+  // Whose K goes: this page's account (the browser's other accounts keep
+  // theirs), every account's when asked. A page that never knew its account
+  // (the sign-in page of a free slot while adding an account, a slot whose
+  // session had already ended) holds no K of its own and leaves the others':
+  // a K without its session's box on the server opens nothing.
+  const own = getKeyring()?.userId ?? tabUser?.id;
   wipe(held);
   held = null;
   for (const u of unlocked) u.ak.fill(0);
   unlocked = [];
+  getKeyring()?.pinKey?.fill(0);
   setKeyring(null);
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const key = sessionStorage.key(i);
-      if (key?.startsWith("uplance.k.")) sessionStorage.removeItem(key);
-    }
-  } catch { /* ignore */ }
+  if (allAccounts) clearReloadKeys();
+  else if (own !== undefined) clearReloadKeys(own);
   if (server) await api.delete("/api/keys/client-unlock").catch(() => undefined);
 }
 
@@ -533,7 +676,10 @@ export async function forgetKeys(server = true): Promise<void> {
 
 async function prove(password: string): Promise<{ mat: KeyMaterial; keys: AccountKeys | null }> {
   const mat = await fetchMaterial(); // refuses version 1 for an account seen on v2
-  if (mat.version !== 2) return { mat, keys: null };
+  if (mat.version !== 2) {
+    await allowPasswordPath(); // the caller sends the password itself
+    return { mat, keys: null };
+  }
   return { mat, keys: await deriveForSlots(mat, password) };
 }
 
@@ -604,13 +750,28 @@ export async function changePassword(current: string, next: string, onStep?: OnS
       slots.push({ generation: u.generation, wrapped: b64(await wrapAK(nk.kek, u.ak, slotAAD(mat.userId, u.generation, "password"))) });
     }
     if (mat.activeByOther) {
+      const email = await confirmCertifiedAddress(await myEmail(), null); // nothing changed yet when refused
       onStep?.("setup");
-      made = await makeGeneration(mat.userId, mat.nextGeneration, nk.kek, salt, await myEmail());
+      made = await makeGeneration(mat.userId, mat.nextGeneration, nk.kek, salt, email);
     }
     await api.post("/api/auth/password", {
       oldAuthKey: b64(keys.authKey), newAuthKey: b64(nk.authKey), newSalt: b64(salt), slots,
       ...(made ? { setup: made.body } : {}),
     });
+    // Contact key pins follow the new password (pins.ts): those the old pin
+    // key made are tagged again with the new one, unless the old password
+    // was set by someone else (activeByOther), who could have made pins
+    // with it. The tab holds the new pin key from now on.
+    if (!mat.activeByOther) {
+      const { retagPins } = await import("@/features/mail/keylookup");
+      await retagPins(keys.pinKey, nk.pinKey).catch(e => console.warn("contact key pins not carried over", e));
+    }
+    const kr = getKeyring();
+    if (kr?.userId === mat.userId) {
+      kr.pinKey?.fill(0);
+      setKeyring({ ...kr, pinKey: nk.pinKey.slice() });
+      await saveBox(mat.userId, unlocked).catch(e => console.warn("reload box not saved", e));
+    }
     if (!made && mat.privateKeys.length === 0) {
       // An account without a key yet (a first password someone else set:
       // its sign-in skipped the key, finishSignIn): made here now, with the
@@ -627,7 +788,7 @@ export async function changePassword(current: string, next: string, onStep?: OnS
     // This tab holds the new active key from now on.
     try {
       onStep?.("unlock");
-      await adoptKeys(await fetchMaterial(), [{ generation: made.body.generation, ak: made.ak }, ...aks], true);
+      await adoptKeys(await fetchMaterial(), [{ generation: made.body.generation, ak: made.ak }, ...aks], true, false, nk.pinKey);
       adopted = true;
     } catch (e) {
       console.warn("new account key not opened in this tab", e);

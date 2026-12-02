@@ -6,12 +6,20 @@
 // One key per address: importing or pinning a different key for an address
 // that already has one is refused by the server (409 key_exists); the user
 // sees both fingerprints and confirms the replacement (a pin stays a pin).
+//
+// Pins are tagged in the browser with the pin key from the password (crypto/pins.ts):
+// a row counts as "confirmed by you" only when this browser verifies that
+// tag ("changed" when it no longer fits the stored key). Imported keys are tagged at import; a lookup result is pinned
+// after the user compared its fingerprint; older or unsigned rows can be
+// confirmed here.
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage, isApiError } from "@/api";
 import { useConfirm, useToast, type ConfirmFn } from "@/components/providers";
 import { Alert, Button, Chip, Field, Icon, InlineForm, Section, Textarea } from "@/components/ui";
-import { forgetLookups, formatFingerprint, lookupKey, keysApi, type ContactKey, type KeyLookup } from "@/features/mail/keylookup";
+import { readPublicKeys } from "@/crypto/pgpmime";
+import { useConfirmKey } from "@/features/mail/KeyConfirm";
+import { confirmRow, forgetLookups, formatFingerprint, lookupKey, rowState, keysApi, type ContactKey, type KeyLookup } from "@/features/mail/keylookup";
 import { Loading, fieldError, formatDate, useLoad } from "./common";
 import { useT } from "./i18nContactKeys";
 import "./contactkeys.css";
@@ -56,10 +64,24 @@ export function ContactKeysSection() {
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
+  const confirmKey = useConfirmKey();
   const { data, setData, error, reload } = useLoad<{ items: ContactKey[] }>("/api/keys/contacts");
   const [armored, setArmored] = useState("");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  // The rows whose pin this browser verified (the user's own signature).
+  const [states, setStates] = useState<Map<number, "confirmed" | "broken" | "unconfirmed">>(new Map());
+  const items = data?.items;
+  useEffect(() => {
+    if (!items) return;
+    let live = true;
+    void Promise.all(items.map(async k => [k.id, await rowState(k).catch(() => "unconfirmed" as const)] as const)).then(list => {
+      if (live) setStates(new Map(list));
+    });
+    return () => {
+      live = false;
+    };
+  }, [items]);
 
   const title = t("ck.title");
   const intro = t("ck.intro");
@@ -72,6 +94,14 @@ export function ContactKeysSection() {
     try {
       const r = await addKey(t, confirm, armored.trim());
       if (!r) return;
+      // A key the user brought: signed as confirmed, for the rows that are
+      // really that key under one of its own addresses.
+      // The tag covers the key as pasted here, not as the server stored it.
+      const pasted = await readPublicKeys([armored.trim()]);
+      for (const row of r.items) {
+        const seen = pasted.find(k => k.getFingerprint().toLowerCase() === row.fingerprint.toLowerCase());
+        if (seen) await confirmRow(row, seen).catch(e => toast.error(e));
+      }
       toast(r.replaced ? t("ck.replaced") : t("ck.imported.toast", { count: r.items.length }));
       setArmored("");
       await reload();
@@ -80,6 +110,10 @@ export function ContactKeysSection() {
     } finally {
       setImporting(false);
     }
+  };
+
+  const confirmStored = async (k: ContactKey) => {
+    if (await confirmKey(k.email, k.publicKey, k.fingerprint)) await reload();
   };
 
   const remove = async (k: ContactKey) => {
@@ -105,6 +139,11 @@ export function ContactKeysSection() {
                 <b className="ck-email">{k.email}</b>
                 <span className="ck-chips">
                   <Chip>{k.source === "pinned" ? t("ck.pinned") : t("ck.imported")}</Chip>
+                  {states.get(k.id) === "confirmed"
+                    ? <Chip tone="ok">{t("ck.confirmed")}</Chip>
+                    : states.get(k.id) === "broken"
+                      ? <Chip tone="revoked" title={t("ck.brokenTip")}>{t("ck.broken")}</Chip>
+                      : <Chip tone="pending" title={t("ck.unconfirmedTip")}>{t("ck.unconfirmed")}</Chip>}
                   <Chip tone={k.usable ? "ok" : k.revoked ? "revoked" : "expiring"}>
                     {k.usable ? t("ck.usable") : k.revoked ? t("ck.revoked") : k.expired ? t("ck.expired") : t("ck.noEncrypt")}
                   </Chip>
@@ -112,6 +151,9 @@ export function ContactKeysSection() {
                 <code className="ck-fp" aria-label={t("ck.fingerprint")}>{formatFingerprint(k.fingerprint)}</code>
                 <small className="muted">{formatDate(k.createdAt)}</small>
               </div>
+              {states.get(k.id) !== "confirmed" && (
+                <Button icon="key" className="ck-remove" onClick={() => void confirmStored(k)}>{t("ck.confirm")}</Button>
+              )}
               <Button variant="danger-ghost" icon="trash" className="ck-remove" aria-label={t("ck.removeLabel", { email: k.email })} onClick={() => void remove(k)}>
                 {t("ck.remove")}
               </Button>
@@ -119,7 +161,7 @@ export function ContactKeysSection() {
           ))}
         </ul>
       )}
-      <LookupPin confirm={confirm} onPinned={() => void reload()} />
+      <LookupPin onPinned={() => void reload()} />
       <form className="stack ck-import" onSubmit={e => void importKey(e)}>
         <Field label={t("ck.importLabel")} hint={t("ck.importHint")}>
           <Textarea rows={5} spellCheck={false} className="ck-armor" value={armored} onChange={e => setArmored(e.target.value)} />
@@ -131,9 +173,9 @@ export function ContactKeysSection() {
   );
 }
 
-function LookupPin({ confirm, onPinned }: { confirm: ConfirmFn; onPinned: () => void }) {
+function LookupPin({ onPinned }: { onPinned: () => void }) {
   const t = useT();
-  const toast = useToast();
+  const confirmKey = useConfirmKey();
   const [email, setEmail] = useState("");
   const [result, setResult] = useState<(KeyLookup & { email: string }) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,16 +196,12 @@ function LookupPin({ confirm, onPinned }: { confirm: ConfirmFn; onPinned: () => 
     }
   };
 
+  // Pinning shows the fingerprint to compare and signs the pin (KeyConfirm.tsx).
   const pin = async () => {
-    if (!result?.publicKey) return;
-    try {
-      if (!(await addKey(t, confirm, result.publicKey, result.email, "pinned", result.fingerprint))) return;
-      setResult({ ...result, pinned: true });
-      toast(t("ck.pinnedToast"));
-      onPinned();
-    } catch (err) {
-      toast.error(err);
-    }
+    if (!result?.publicKey || !result.fingerprint) return;
+    if (!(await confirmKey(result.email, result.publicKey, result.fingerprint))) return;
+    setResult({ ...result, pinned: true, trust: "confirmed" });
+    onPinned();
   };
 
   return (
@@ -184,7 +222,7 @@ function LookupPin({ confirm, onPinned }: { confirm: ConfirmFn; onPinned: () => 
             </span>
             <code className="ck-fp" aria-label={t("ck.fingerprint")}>{formatFingerprint(result.fingerprint ?? "")}</code>
           </div>
-          {result.pinned
+          {result.trust === "confirmed" || result.trust === "own"
             ? <span className="muted ck-pinned"><Icon name="check" />{t("ck.alreadyPinned")}</span>
             : <Button icon="key" onClick={() => void pin()}>{t("ck.pin")}</Button>}
         </div>

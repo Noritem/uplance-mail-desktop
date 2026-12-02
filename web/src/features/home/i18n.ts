@@ -35,6 +35,7 @@ const en = {
   "stats.locationValue": "Frankfurt, Germany",
   "stats.locationRam": "Frankfurt, Germany · RAM-only",
   "stats.version": "Version",
+  "stats.source": "Source code",
   "stats.availability": "Availability (90 days)",
   "stats.storageValue": "{used} of {total} GB",
   "stats.days": "{d} days",
@@ -89,6 +90,9 @@ const en = {
   "end.title": "Your mail, sealed for you.",
   "end.transparency": "Transparency",
   "end.pricing": "Pricing",
+  "end.ownDomain": "Own domain",
+  "end.compare": "Compare providers",
+  "end.move": "Move your email",
   "end.desktop": "Desktop app",
 } as const;
 
@@ -123,6 +127,7 @@ const de: Translation<typeof en> = {
   "stats.locationValue": "Frankfurt, Deutschland",
   "stats.locationRam": "Frankfurt, Deutschland · RAM-only",
   "stats.version": "Version",
+  "stats.source": "Quellcode",
   "stats.availability": "Erreichbarkeit (90 Tage)",
   "stats.storageValue": "{used} von {total} GB",
   "stats.days": "{d} Tage",
@@ -177,6 +182,9 @@ const de: Translation<typeof en> = {
   "end.title": "Deine Mails, für dich versiegelt.",
   "end.transparency": "Transparenz",
   "end.pricing": "Preise",
+  "end.ownDomain": "Eigene Domain",
+  "end.compare": "Vergleich",
+  "end.move": "Umzug",
   "end.desktop": "Desktop-App",
 };
 

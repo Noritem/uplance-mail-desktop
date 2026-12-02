@@ -47,6 +47,8 @@ export type AdminUser = {
   staffRole: StaffRole;
   status: "active" | "suspended";
   quotaBytes: number;
+  /** Bonus storage inside quotaBytes (referral program); a typed quota is the base. */
+  quotaBonusBytes?: number;
   usedBytes: number;
   tierId: number;
   tierName: string;
@@ -124,6 +126,8 @@ export type Tier = {
   maxMailboxes: number;
   /** Active hide-my-email aliases per user (internal/aliases); -1 = unlimited. */
   maxHideAliases: number;
+  /** Booking pages per user (internal/booking); -1 = unlimited. */
+  maxBookingPages: number;
   /** Sending pool of the tier's users ("" = the main address; docs/BULK.md). */
   sendPool: string;
   users: number;
@@ -156,6 +160,10 @@ export type InstanceSettings = {
   unconfirmedNumbers: number;
   /** Where postmaster@ and abuse@ of the platform domains go (delivery.role_addresses). */
   roleAddresses: { mode: RoleAddressMode; addresses: string[] };
+  /** The custom plan contact as stored (sales.booking_url, sales.email; "" = none / the default); missing on older servers. */
+  sales?: { bookingUrl: string; email: string };
+  /** What an empty sales.email stands for. */
+  salesEmailDefault?: string;
 };
 
 export type RoleAddressMode = "admins" | "off" | "list";

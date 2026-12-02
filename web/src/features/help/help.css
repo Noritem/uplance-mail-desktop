@@ -13,6 +13,13 @@
 .help-body p, .help-body ul { margin: 0 0 0.75rem; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
 .help-body ul { padding-left: 1.25rem; white-space: normal; }
 .help-body > :last-child { margin-bottom: 0; }
+/* Links to the public guides under the FAQ. */
+.help-guides { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin: 1rem 0 0; font-size: var(--fs-13h); }
+.help-guides a { color: var(--strong); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .help-guides { row-gap: 0; }
+  .help-guides a { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 .help-list { display: grid; list-style: none; margin: 0; padding: 0; }
 .help-list li + li { border-top: 1px solid var(--line); }

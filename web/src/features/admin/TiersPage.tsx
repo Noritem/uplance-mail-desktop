@@ -7,6 +7,8 @@ import { AdminFrame } from "./AdminFrame";
 import { StripePanel } from "./billing/StripePanel";
 import { t as liveT, useT, type Key } from "./i18n";
 import { t as poolT } from "./pools/i18n";
+import { ReferralSettingsPanel } from "./referral/ReferralSettings";
+import { SalesSettingsPanel } from "./SalesSettings";
 import { TierPoolField, usePoolNames } from "./pools/TierPool";
 import type { Tier } from "./types";
 
@@ -32,6 +34,8 @@ export function TiersPage() {
       actions={<Button variant="primary" icon="plus" onClick={() => setEdit("new")}>{t("tiers.new")}</Button>}>
       {error && <Alert tone="error">{error}</Alert>}
       <StripePanel />
+      <ReferralSettingsPanel />
+      <SalesSettingsPanel />
       {!data ? !error && <Spinner /> : data.map(tier => (
         <Panel key={tier.id}>
           <PanelHead title={<>{tier.name} {tier.isDefault && <Chip tone="owner">{t("admin.chipDefault")}</Chip>}</>} icon="package"
@@ -49,6 +53,7 @@ export function TiersPage() {
             { label: t("field.maxMailboxes"), value: lim(tier.maxMailboxes) },
             { label: t("field.aliases"), value: lim(tier.maxAliases) },
             { label: t("field.hideAliases"), value: lim(tier.maxHideAliases) },
+            ...(typeof tier.maxBookingPages === "number" ? [{ label: t("field.bookingPages"), value: lim(tier.maxBookingPages) }] : []),
             ...(tier.sendPool ? [{ label: poolT("tier.pool"), value: tier.sendPool }] : []),
           ]} />
         </Panel>
@@ -58,7 +63,7 @@ export function TiersPage() {
   );
 }
 
-const NUM_FIELDS: ReadonlyArray<readonly ["sendPerHour" | "sendPerDay" | "maxRcpts" | "maxDomains" | "maxMailboxes" | "maxAliases" | "maxHideAliases", Key, Key | null]> = [
+const NUM_FIELDS: ReadonlyArray<readonly ["sendPerHour" | "sendPerDay" | "maxRcpts" | "maxDomains" | "maxMailboxes" | "maxAliases" | "maxHideAliases" | "maxBookingPages", Key, Key | null]> = [
   ["sendPerHour", "field.sendPerHour", "tiers.perHourHint"],
   ["sendPerDay", "field.sendPerDay", "tiers.perDayHint"],
   ["maxRcpts", "field.maxRcpts", null],
@@ -66,6 +71,7 @@ const NUM_FIELDS: ReadonlyArray<readonly ["sendPerHour" | "sendPerDay" | "maxRcp
   ["maxMailboxes", "field.maxMailboxes", null],
   ["maxAliases", "field.aliases", null],
   ["maxHideAliases", "field.hideAliases", null],
+  ["maxBookingPages", "field.bookingPages", "tiers.bookingDefaultHint"],
 ];
 
 type NumKey = (typeof NUM_FIELDS)[number][0];
@@ -78,7 +84,7 @@ function TierDialog({ tier, onClose, onDone }: { tier: Tier | null; onClose: () 
   const [quotaGB, setQuotaGB] = useState(tier && tier.quotaBytes > 0 ? String(+(tier.quotaBytes / GB).toFixed(2)) : "");
   const [nums, setNums] = useState<Record<NumKey, string>>(() => {
     const out = {} as Record<NumKey, string>;
-    for (const [k] of NUM_FIELDS) out[k] = tier ? String(tier[k]) : k === "maxHideAliases" ? "50" : "-1";
+    for (const [k] of NUM_FIELDS) out[k] = tier && typeof tier[k] === "number" ? String(tier[k]) : k === "maxHideAliases" ? "50" : k === "maxBookingPages" ? "" : "-1";
     return out;
   });
   const [sendPool, setSendPool] = useState(tier?.sendPool ?? "");
@@ -94,7 +100,8 @@ function TierDialog({ tier, onClose, onDone }: { tier: Tier | null; onClose: () 
     setError(null);
     const body: Record<string, unknown> = { name, isDefault, quotaBytes: quotaGB ? Math.round(Number(quotaGB) * GB) : 0 };
     if (poolNames) body.sendPool = sendPool;
-    for (const [k] of NUM_FIELDS) body[k] = nums[k] === "" ? -1 : Number(nums[k]);
+    // An empty booking-page limit is left out: the tier keeps (or gets) the instance default.
+    for (const [k] of NUM_FIELDS) if (!(k === "maxBookingPages" && nums[k] === "")) body[k] = nums[k] === "" ? -1 : Number(nums[k]);
     try {
       if (tier) await api.put(`/api/admin/tiers/${tier.id}`, body);
       else await api.post("/api/admin/tiers", body);

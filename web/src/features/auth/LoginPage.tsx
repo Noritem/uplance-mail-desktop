@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, errorMessage, isApiError, useSession, type SessionInfo } from "@/api";
+import { api, errorMessage, useSession, type SessionInfo } from "@/api";
 import { useToast } from "@/components/providers";
 import { AuthCard, AuthLayout } from "@/components/shell";
 import { Alert, Button, Divider, Field, Input, PasswordInput } from "@/components/ui";
+import { followSignedInAccount, SignedInElsewhere } from "@/app/AccountMenu";
 import { LegalLinks } from "@/features/legal/LegalLinks";
 import { finishSignIn, signIn, type Step } from "@/crypto/unlock";
 import { BRAND } from "@/lib/brand";
 import { wasmAvailable } from "@/lib/env";
+import { loginFailureText } from "./loginFailure";
 import { normalizeAccountNumber } from "./accountNumber";
 import { MfaStep } from "./MfaStep";
 import { StepLine } from "./StepLine";
@@ -51,9 +53,8 @@ export function LoginPage() {
   }, []);
 
   function fail(err: unknown) {
-    if (isApiError(err, "rate_limited")) setError(t("auth.tooManyAttempts"));
-    else if (isApiError(err, "mfa_expired")) setError(t("login.tooLong"));
-    else setError(errorMessage(err));
+    if (followSignedInAccount(err)) return;
+    setError(loginFailureText(err, { tooManyAttempts: t("auth.tooManyAttempts"), tooLong: t("login.tooLong") }, errorMessage));
     setBusy(null);
     setStep(null);
   }
@@ -105,6 +106,7 @@ export function LoginPage() {
         <MfaStep challenge={challenge} onDone={adopt} onRestart={() => { setChallenge(null); setError(null); }} />
       ) : (
         <AuthCard title={t("landing.signIn")} text={emailLogin ? t("login.textEmail") : t("login.text")}>
+          <SignedInElsewhere />
           <form onSubmit={submit} className="stack">
             {noWasm && <Alert tone="warn" icon="lock">{t("wasm.needed")}</Alert>}
             {error && <Alert tone="error">{error}</Alert>}

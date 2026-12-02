@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useToast } from "@/components/providers";
 import { Icon } from "@/components/ui";
-import { LANGUAGE_NAMES, LOCALES, useLocale } from "@/i18n";
+import { LANGUAGE_NAMES, LOCALES, useLocale, useLocalePaths } from "@/i18n";
 import { useChangeLanguage } from "@/i18n/sync";
 import { ClearnetLink } from "./clearnet";
 import { ServiceLinks } from "./ServiceLinks";
@@ -89,11 +89,18 @@ export function LanguageSwitch() {
   const locale = useLocale();
   const change = useChangeLanguage();
   const toast = useToast();
+  // On a page whose path names its language (LocaleScope): also go to the page in the other language.
+  const paths = useLocalePaths();
+  const navigate = useNavigate();
   return (
     <span className="lang-switch" role="group" aria-label={t("lang.switch")}>
       {LOCALES.map(l => (
         <button key={l} type="button" lang={l} title={LANGUAGE_NAMES[l]} aria-label={LANGUAGE_NAMES[l]} aria-pressed={l === locale}
-          onClick={() => { if (l !== locale) change(l).catch(e => toast.error(e)); }}>
+          onClick={() => {
+            if (l === locale) return;
+            change(l).catch(e => toast.error(e));
+            if (paths) navigate(paths[l]);
+          }}>
           {l.toUpperCase()}
         </button>
       ))}

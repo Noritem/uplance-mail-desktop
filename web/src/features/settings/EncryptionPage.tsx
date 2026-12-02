@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { api, errorMessage, isApiError, useUser } from "@/api";
+import { api, errorMessage, isApiError, useUser, withAccount } from "@/api";
 import { useToast } from "@/components/providers";
 import { Alert, Button, ButtonRow, Dialog, Facts, Field, Icon, Meter, PasswordInput, Section, Status, Switch } from "@/components/ui";
 import { getKeyring, onKeyringChange } from "@/crypto/keys";
 import { keyUserIDs, loadKeyUserIDs, missingUserIDs, onKeyUserIDs, type KeyUserIDs } from "@/crypto/uidsync";
-import { credential, newRecoveryKey, type Step } from "@/crypto/unlock";
+import { credential, newRecoveryKey, reloadUnlockEnabled, setReloadUnlock, type Step } from "@/crypto/unlock";
 import { StepLine } from "@/features/auth/StepLine";
 import { ContactKeysSection } from "./ContactKeysSection";
 import { KeyPublishingSection } from "./KeyPublishingSection";
@@ -47,6 +47,7 @@ export function EncryptionPage() {
           <Hero status={status} />
           {status.enabled && <KeySection status={status} />}
           {status.enabled && <RecoverySection status={status} />}
+          {status.enabled && <ReloadSection />}
           <MailAppsSection status={status} />
           <KeyPublishingSection />
           <ContactKeysSection />
@@ -127,7 +128,7 @@ function KeySection({ status }: { status: KeyStatus }) {
       ]} />
       {pending > 0 && <p className="muted keys-uids-note">{pending === 1 ? t("enc.uids.pendingOne") : t("enc.uids.pending", { n: t.number(pending) })}</p>}
       <div className="keys-public">
-        <a className="btn" href="/api/keys/public" download>
+        <a className="btn" href={withAccount("/api/keys/public")} download>
           <Icon name="download" />
           <span>{t("enc.public.download")}</span>
         </a>
@@ -263,6 +264,31 @@ function MailAppsSection({ status }: { status: KeyStatus }) {
           </div>
         </form>
       </Dialog>
+    </Section>
+  );
+}
+
+/**
+ * Staying unlocked across reloads, for this device (unlock.ts): convenient,
+ * but the browser keeps the key that reopens the mailbox on disk for
+ * session restore.
+ */
+function ReloadSection() {
+  const t = useKeysT();
+  const toast = useToast();
+  const [on, setOn] = useState(reloadUnlockEnabled);
+  const change = async (next: boolean) => {
+    setOn(next);
+    try {
+      await setReloadUnlock(next);
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+  return (
+    <Section title={t("enc.reload.title")} icon="refresh" text={t("enc.reload.text")}>
+      <Switch label={t("enc.reload.switch")} description={on ? t("enc.reload.onText") : t("enc.reload.offText")}
+        checked={on} onChange={e => void change(e.target.checked)} />
     </Section>
   );
 }

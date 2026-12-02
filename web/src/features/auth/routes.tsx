@@ -5,10 +5,11 @@
 // /forgot, /reset, /setup (token in the fragment), /verify.
 
 import { useEffect } from "react";
-import { Navigate, type RouteObject } from "react-router";
+import { Navigate, useParams, type RouteObject } from "react-router";
 import { RequireAnonymous } from "@/api";
 import { ForgotPage } from "./ForgotPage";
 import { LoginPage } from "./LoginPage";
+import { keepReferralCode } from "./referral";
 import { ResetPage } from "./ResetPage";
 import { SetupPage } from "./SetupPage";
 import { SignupPage } from "./SignupPage";
@@ -24,7 +25,18 @@ function SignupInBrowser() {
   return <Navigate to="/login" replace />;
 }
 
+/**
+ * An invite link (internal/referral): keeps the code for the sign-up in this
+ * tab (referral.ts) and goes on to the sign-up page. Nothing is sent here.
+ */
+function ReferralLanding() {
+  const { code = "" } = useParams();
+  keepReferralCode(code);
+  return <Navigate to="/signup" replace />;
+}
+
 export const authRoutes: RouteObject[] = [
+  { path: "/r/:code", element: <ReferralLanding /> },
   { path: "/login", element: <RequireAnonymous><LoginPage /></RequireAnonymous> },
   { path: "/signup", element: import.meta.env.VITE_DESKTOP === "1" ? <SignupInBrowser /> : <RequireAnonymous><SignupPage /></RequireAnonymous> },
   { path: "/forgot", element: <RequireAnonymous><ForgotPage /></RequireAnonymous> },

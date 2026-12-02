@@ -9,15 +9,103 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Navigate, useLocation } from "react-router";
 import { lazyGroup } from "@/app/lazy";
 import { Spinner } from "@/components/ui";
+import { accountSlot, freeSlot, switchAccount, takeAccountTag } from "./account";
 import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken, signedOut } from "./client";
 import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
 // Adds the paired address's user ID to the account key at every unlock.
 import "@/crypto/uidsync";
+import { keySetupProblem } from "@/features/keys/keyFailure";
 import { HOME_PATH, nextPath } from "./nextPath";
 import { tidyServiceWorker } from "./serviceWorker";
 
-/** The signed-in user (internal/httpapi.UserDTO). */
+/** One account signed in in this browser (internal/httpapi.AccountSlotDTO). */
+export type SignedInAccount = {
+  slot: number;
+  id: number;
+  email: string;
+  displayName: string;
+  /** Unread messages in the inbox. */
+  unread: number;
+  /** The account has a team role. */
+  staff: boolean;
+  passwordChangeRequired?: boolean;
+  /** The account's opaque tag in Web Push payloads (internal/notify accountTag). */
+  pushTag?: string;
+};
+
+export type AccountList = { accounts: SignedInAccount[]; max: number };
+
+/**
+ * The accounts signed in in this browser, one per slot (GET
+ * /api/auth/accounts: names and unread counts only; looking keeps no
+ * session alive). Without several accounts (the desktop app for now) only
+ * this page's.
+ */
+export async function listAccounts(): Promise<AccountList> {
+  const l = await api.get<AccountList>("/api/auth/accounts");
+  return { accounts: Array.isArray(l?.accounts) ? l.accounts : [], max: l?.max ?? 1 };
+}
+
+/** Whether accounts other than this page's are signed in in this browser (false when unsure). */
+async function othersSignedIn(): Promise<boolean> {
+  try {
+    return (await listAccounts()).accounts.some(a => a.slot !== accountSlot());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A page opened from a push notification (?for=<tag>, public/sw.js): goes
+ * to the slot that holds the account the push was for, or to the sign-in
+ * page in a free slot when this browser is not signed in to it, and then on
+ * to the page. True when the page is being loaded again.
+ */
+async function followAccountTag(tag: string): Promise<boolean> {
+  let list: AccountList;
+  try {
+    list = await listAccounts();
+  } catch {
+    return false;
+  }
+  const path = location.pathname + location.search + location.hash;
+  const hit = list.accounts.find(a => a.pushTag === tag);
+  if (hit) {
+    if (hit.slot === accountSlot()) return false;
+    switchAccount(hit.slot, path);
+    return true;
+  }
+  const free = freeSlot(list.accounts.map(a => a.slot));
+  if (free === null) return false;
+  switchAccount(free, "/login?next=" + encodeURIComponent(path));
+  return true;
+}
+
+// The account a push subscription belongs to, for the service worker
+// (public/sw.js pushsubscriptionchange: it registers a rotated subscription
+// again for that account's slot only). A Cache Storage entry, since a
+// service worker has no localStorage; it holds the account's opaque push
+// tag and nothing else.
+const PUSH_OWNER_CACHE = "uplance-push";
+const PUSH_OWNER_PATH = "/push-owner";
+
+async function rememberPushOwner(on: boolean): Promise<void> {
+  if (typeof caches === "undefined") return;
+  try {
+    if (!on) {
+      await caches.delete(PUSH_OWNER_CACHE);
+      return;
+    }
+    const me = (await listAccounts()).accounts.find(a => a.slot === accountSlot());
+    if (!me?.pushTag) return;
+    const c = await caches.open(PUSH_OWNER_CACHE);
+    await c.put(PUSH_OWNER_PATH, new Response(me.pushTag, { headers: { "Content-Type": "text/plain" } }));
+  } catch {
+    // no Cache Storage: a rotated subscription is registered again from the settings page
+  }
+}
+
 /** This browser's Web Push subscription (features/settings/notifications/push.ts), if any. */
 async function browserPush(): Promise<PushSubscription | null> {
   if (import.meta.env.VITE_DESKTOP === "1") return null; // the desktop app notifies natively
@@ -38,11 +126,18 @@ function atMost(p: Promise<unknown>, ms: number): Promise<void> {
  * exists) and the browser unsubscribes, which ends the endpoint at the push
  * service too: even a server row left behind can no longer reach it.
  */
-async function signOutPush(): Promise<void> {
-  setPushBound(false);
+async function signOutPush(all = false): Promise<void> {
   const sub = await browserPush();
-  if (!sub) return;
+  if (!sub) {
+    setPushBound(false);
+    return;
+  }
   await api.post("/api/notifications/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => undefined);
+  // The browser has one subscription for all its accounts: while another
+  // account stays signed in here, it may be that one's; the server no
+  // longer sends this account's pushes to it.
+  if (!all && await othersSignedIn()) return;
+  setPushBound(false);
   await sub.unsubscribe().catch(() => undefined);
 }
 
@@ -54,6 +149,7 @@ async function signOutPush(): Promise<void> {
 const PUSH_BOUND_KEY = "uplance.push.bound";
 
 export function setPushBound(on: boolean): void {
+  void rememberPushOwner(on);
   try {
     if (on) localStorage.setItem(PUSH_BOUND_KEY, "1");
     else localStorage.removeItem(PUSH_BOUND_KEY);
@@ -90,6 +186,8 @@ async function syncPush(signIn: boolean): Promise<void> {
   const info = await api.get<{ available: boolean; devices: { endpoint: string; label: string }[] }>("/api/notifications/push");
   const own = info.devices.find(d => d.endpoint === sub.endpoint);
   if (signIn && !own) {
+    // Another account of this browser may own it (adding an account): it stays.
+    if (await othersSignedIn()) return;
     setPushBound(false);
     await sub.unsubscribe();
     return;
@@ -189,7 +287,15 @@ export type User = {
  * it signs the user in). recoveryKey comes once, from the sign-in that made
  * the account's key (docs/E2EE.md): the app shows it before anything else.
  */
-export type SessionInfo = { user: User; csrfToken: string; recoveryKey?: string; keys?: KeyMaterial };
+export type SessionInfo = {
+  user: User; csrfToken: string; recoveryKey?: string; keys?: KeyMaterial;
+  /**
+   * Not from the server: why the browser did not make or open the account
+   * key at this sign-in (crypto/unlock.ts finishSignIn; the sign-in itself
+   * went on). The next screen says it (features/keys/keyFailure.ts).
+   */
+  keyError?: unknown;
+};
 
 /** Why a recovery key is shown: a new account key, or a password reset that made a new key generation. */
 export type RecoveryReason = "new" | "reset";
@@ -203,8 +309,10 @@ export type SessionState =
   | { status: "authenticated"; user: User };
 
 export type Session = SessionState & {
-  /** Signs out here and on the server. */
+  /** Signs this page's account out, here and on the server (the browser's other accounts stay). */
   logout: () => Promise<void>;
+  /** Signs every account of this browser out, then loads the sign-in page. */
+  logoutAll: () => Promise<void>;
   /** Re-reads the user (after changing the profile, quota, ...). */
   refresh: () => Promise<void>;
   /** Adopts a session another endpoint just created (sign-in, signup, password reset). */
@@ -215,6 +323,12 @@ export type Session = SessionState & {
   showRecoveryKey: (key: string, reason?: RecoveryReason) => void;
   /** Done with the recovery key (saved and confirmed). */
   clearRecoveryKey: () => void;
+  /**
+   * Why the account key was not made or opened at this sign-in, when the
+   * user can act on it (e.g. the address confirmation was cancelled); null
+   * otherwise. Shown by the screen after the sign-in (ResetNotice.tsx).
+   */
+  keyProblem: string | null;
   /**
    * The session ended while a compose window held the switch to the sign-in
    * page (api/client.ts onSignOut): the keys and everything decrypted are
@@ -235,6 +349,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [recoveryKey, setRecoveryKey] = useState<PendingRecoveryKey | null>(null);
   const [stateRef] = useState(() => ({ status: "loading" as SessionState["status"], restricted: false }));
   const [signOutHeld, setSignOutHeld] = useState(false);
+  const [keyProblem, setKeyProblem] = useState<string | null>(null);
   const showRecoveryKey = useCallback((key: string, reason: RecoveryReason = "new") => setRecoveryKey({ key, reason }), []);
   const clearRecoveryKey = useCallback(() => setRecoveryKey(null), []);
 
@@ -243,6 +358,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setTabUser(info.user);
     setSignOutHeld(false);
     if (info.recoveryKey) setRecoveryKey({ key: info.recoveryKey, reason: reason ?? "new" });
+    setKeyProblem(keySetupProblem(info.keyError));
     stateRef.status = "authenticated";
     stateRef.restricted = !!info.user.passwordChangeRequired;
     setState({ status: "authenticated", user: info.user });
@@ -254,6 +370,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const drop = useCallback(() => {
     void forgetKeys(false); // local only: the session is gone (or logout already told the server)
+    setKeyProblem(null);
     setTabUser(null);
     setSignOutHeld(false);
     setCsrfToken(null);
@@ -304,7 +421,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // A request refused because the password must be changed first: re-read
     // who is signed in, and the app shows the password change only.
     onPasswordChangeRequired(() => { void refresh().catch(() => undefined); });
-    void refresh().catch(() => drop());
+    // Opened from a push for another account: that account's slot first.
+    const tag = takeAccountTag();
+    void (tag ? followAccountTag(tag) : Promise.resolve(false))
+      .then(away => { if (!away) return refresh(); })
+      .catch(() => drop());
     return () => { onUnauthorized(null); onPasswordChangeRequired(null); };
   }, [drop, refresh]);
 
@@ -320,6 +441,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [drop]);
 
+  const logoutAll = useCallback(async () => {
+    try {
+      await atMost(signOutPush(true), 3000);
+      await atMost(tidyServiceWorker("signout"), 2000);
+      await forgetKeys(true, true);
+      await api.post("/api/auth/logout-all");
+    } finally {
+      drop();
+      // Every slot is empty: start again in the first, on a fresh page.
+      switchAccount(0, "/login");
+    }
+  }, [drop]);
+
   // A held sign-out keeps nothing but the compose window's text: the keyring,
   // this tab's reload key (sessionStorage), the decrypted list and the search
   // index go now (setKeyring(null) clears them, features/mail/sealed.ts),
@@ -332,8 +466,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const endSignOutHold = useCallback(() => setSignOutHeld(false), []);
 
-  const value = useMemo<Session>(() => ({ ...state, logout, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold }),
-    [state, logout, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold]);
+  const value = useMemo<Session>(() => ({ ...state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, keyProblem, signOutHeld, holdSignedOut, endSignOutHold }),
+    [state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, keyProblem, signOutHeld, holdSignedOut, endSignOutHold]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

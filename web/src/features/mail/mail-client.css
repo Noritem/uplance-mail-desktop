@@ -97,6 +97,8 @@
 .mc-cline { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 1rem; border-bottom: 1px solid var(--line); min-height: 2.5rem; }
 .mc-cline > label { flex: none; width: 3.2rem; padding-top: 0.45rem; font-size: var(--fs-13); color: var(--muted); }
 .mc-cline > .mc-grow { flex: 1; min-width: 0; }
+/* A label longer than the column ("Send from account"): its own width, on one line. */
+.mc-cline > label.mc-label-wide { width: auto; white-space: nowrap; }
 .mc-cline .mc-plain, .mc-cline select.mc-plain {
   width: 100%; height: 2rem; padding: 0 0.1rem; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-14); outline: none;
 }
@@ -301,6 +303,11 @@ textarea.mc-editor { width: 100%; border: 0; background: none; resize: none; fon
 .mc-badge.is-ok { border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
 .mc-badge.is-bad { border-color: var(--danger-line); background: var(--danger-glass); color: var(--danger-text); font-weight: 600; }
 .mc-badge-text { flex: 1 1 100%; margin: 0; font-size: var(--fs-12h); color: var(--danger-text); }
+.mc-badge-note { flex: 1 1 100%; margin: 0; font-size: var(--fs-12h); color: var(--fg-soft); }
+.mc-fp { font: 12px/1.5 var(--font-mono); color: var(--fg-soft); overflow-wrap: anywhere; word-break: break-all; }
+.mc-e2e-fps { display: grid; gap: 0.35rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+.mc-e2e-fps li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; }
+.mc-e2e-fps .mc-fp { flex: 1 1 14rem; min-width: 0; }
 
 /* Reader: a password-protected message the user sent. */
 .mc-secure { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0.65rem 0.75rem; border: 1px solid var(--line-hi); border-radius: var(--r-sm); font-size: var(--fs-13); color: var(--fg-soft); min-width: 0; }
@@ -418,3 +425,10 @@ textarea.mc-editor { width: 100%; border: 0; background: none; resize: none; fon
   .mc-item .mc-when-long { display: none; }
   .mc-item .mc-when-short { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Invite banner above the inbox (InviteBanner.tsx) */
+.mc-invite { position: relative; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.6rem 1rem; padding: 0.7rem 2.6rem 0.7rem 0.85rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--fs-13); color: var(--fg); }
+.mc-invite p { margin: 0; }
+.mc-invite-act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.mc-invite-act small { font-size: var(--fs-12h); color: var(--muted); }
+.mc-invite-x { position: absolute; top: 0.3rem; right: 0.3rem; }

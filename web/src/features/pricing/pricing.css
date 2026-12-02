@@ -60,11 +60,11 @@
 .pr-all { max-width: 48rem; margin: 3rem auto 0; padding: 1.4rem 1.5rem 1.5rem; text-align: left; }
 .pr-all h2 { margin: 0 0 1rem; font: 500 1.05rem/1.3 var(--font-sans); letter-spacing: -0.01em; color: var(--heading); }
 .pr-all ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
-.pr-all-more { margin: 1rem 0 0; font-size: var(--fs-13); line-height: 1.5; }
+.pr-all-more { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin: 1rem 0 0; font-size: var(--fs-13); line-height: 1.5; }
 .pr-all-more a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--disabled); text-underline-offset: 3px; }
 .pr-all-more a:hover { color: var(--fg-2); text-decoration-color: currentColor; }
 
-/* A price's term under it ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar"). */
+/* A price's term under it ("Erstes Jahr 250 €, danach monatlich 25 €, monatlich kündbar"). */
 .pr-price-term { margin: 0.35rem 0 0; font-size: var(--fs-12h); line-height: 1.5; color: var(--fg-2); }
 
 /* Prices and contract terms (Art. 246a EGBGB): right under the cards. */
@@ -101,8 +101,18 @@
   .pr-toggle .segmented span { min-height: 44px; }
   .pr-login a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   .pr-terms-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pr-all-more { row-gap: 0; }
+  .pr-all-more a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 /* The onion host: where to book instead (PricingPage OnionBuy). */
 .pr-onion { margin: 1.5rem auto 0; }
 .pr-onion a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* Custom plan (CustomPlan.tsx, #custom): after the plan cards, as wide as the terms. */
+.pr-custom { max-width: 48rem; margin: 1.5rem auto 0; padding: 1.2rem 1.5rem 1.3rem; text-align: left; scroll-margin-top: 1.5rem; }
+.pr-custom-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; }
+.pr-custom h2 { margin: 0; font: 500 1.05rem/1.3 var(--font-sans); letter-spacing: -0.01em; color: var(--heading); }
+.pr-custom-price { font-size: var(--fs-13h); color: var(--fg-2); }
+.pr-custom-text { margin: 0.6rem 0 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
+.pr-custom-actions { margin-top: 1rem; }

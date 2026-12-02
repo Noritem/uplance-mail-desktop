@@ -593,7 +593,7 @@ await check("H1: a signed part naming another sender is never verified, and the 
   // The same with both layers agreeing: verified, for that address.
   const ok = await signedMime(mallet, "mallet@evil.test", ["From: Mallet <mallet@evil.test>"]);
   const v = await openSecureMime(new TextEncoder().encode(ok), { decryptionKeys: [], keysFor: keys });
-  assert.ok(verifiedWhole(v.security) && v.security.signerAddress === "mallet@evil.test");
+  assert.ok(verifiedWhole({ ...v.security, signerTrust: "confirmed" }) && v.security.signerAddress === "mallet@evil.test");
   // Two From headers in one layer: never verified.
   const two = await signedMime(mallet, "mallet@evil.test", ["From: mallet@evil.test", "From: alice@example.org"]);
   const t2 = await openSecureMime(new TextEncoder().encode(two), { decryptionKeys: [], keysFor: keys });
@@ -638,7 +638,7 @@ await check("H2: inline PGP shows only the covered block; anything beside it is 
   assert.equal(html.security.partial, true, "an HTML version beside it");
   assert.equal(verifiedWhole(html.security), false);
   const alone = await openInlinePgp(clear, "alice@example.org", { decryptionKeys: [], keysFor: keys });
-  assert.ok(verifiedWhole(alone.security) && alone.security.signerAddress === "alice@example.org");
+  assert.ok(verifiedWhole({ ...alone.security, signerTrust: "confirmed" }) && alone.security.signerAddress === "alice@example.org");
   const armored = await openpgp.encrypt({ message: await openpgp.createMessage({ text: "inline secret" }), encryptionKeys: bob.toPublic(), signingKeys: alice });
   const enc = await openInlinePgp("Visit evil.test\n" + armored, "alice@example.org", { decryptionKeys: [bob], keysFor: keys });
   assert.equal(enc.text, "inline secret");
@@ -779,10 +779,71 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
   const keys = keysOf({ "mallet@evil.test": [mallet.toPublic()] });
   const marked = ["From: Mallet <mallet@evil.test>", 'Content-Type: text/plain; charset=utf-8; protected-headers="v1"'];
   const bare = await openSecureMime(new TextEncoder().encode(await signedMime(mallet, "mallet@evil.test", marked)), { decryptionKeys: [], keysFor: keys });
-  assert.ok(verifiedWhole(bare.security), "the signature itself is fine");
+  assert.ok(verifiedWhole({ ...bare.security, signerTrust: "confirmed" }), "the signature itself is fine");
   assert.equal(bare.headersSigned, false, "the marker alone covers no Subject");
   const withSubject = await openSecureMime(new TextEncoder().encode(await signedMime(mallet, "mallet@evil.test", [...marked, "Subject: inner"])), { decryptionKeys: [], keysFor: keys });
   assert.equal(withSubject.headersSigned, true, "a Subject inside the signed part is covered");
+});
+
+// Pre-audit M1: contact key pins the server cannot forge (src/crypto/pins.ts),
+// and no green signature without a key the browser vouches for.
+// Review F3/F4: pin tags with the pin key from the password (pins.ts). A
+// key the server can hold (an older generation, one opened through an app
+// password) cannot make one; a stripped or swapped key behind a pin is
+// "broken", not confirmed and not silently replaced.
+await check("F3: a pin counts only with the pin key's tag; an OpenPGP signature by any account key does not", async () => {
+  const { checkPin, pinTag } = await import("../src/crypto/pins.ts");
+  const gen = async email => (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email }], format: "object" })).privateKey;
+  const [anna, server, other, serverKnownGeneration] = await Promise.all([gen("anna@remote.example"), gen("anna@remote.example"), gen("bob@remote.example"), gen("me@uplance.test")]);
+  const pinKey = (await deriveAccount("my own password 1", new Uint8Array(16), v.kdf)).pinKey;
+  const otherPinKey = (await deriveAccount("an earlier password", new Uint8Array(16), v.kdf)).pinKey;
+  const row = async (key, email, k = pinKey) => ({ email, fingerprint: key.getFingerprint(), publicKey: key.toPublic().armor(), pinSig: await pinTag(k, email, key.toPublic()) });
+  const good = await checkPin(await row(anna, "anna@remote.example"), pinKey);
+  assert.ok(good.state === "confirmed" && good.pin.fingerprint === anna.getFingerprint(), "the user's own pin is confirmed");
+  assert.equal((await checkPin({ ...(await row(anna, "anna@remote.example")), pinSig: "" }, pinKey)).state, "unconfirmed", "no tag");
+  assert.equal((await checkPin(await row(anna, "anna@remote.example"), null)).state, "unconfirmed", "no pin key in this tab");
+  assert.equal((await checkPin(await row(anna, "anna@remote.example", otherPinKey), pinKey)).state, "unconfirmed", "another password's pin key");
+  // The review's PoC: an OpenPGP signature over the old statement by a key
+  // the server knows (any generation in the keyring) is no pin at all now.
+  const message = await openpgp.createMessage({ text: "uplance-pin/v1\nanna@remote.example\n" + server.getFingerprint() + "\n" });
+  const forged = await openpgp.sign({ message, signingKeys: serverKnownGeneration, detached: true, format: "armored" });
+  assert.equal((await checkPin({ email: "anna@remote.example", fingerprint: server.getFingerprint(), publicKey: server.toPublic().armor(), pinSig: forged }, pinKey)).state, "unconfirmed", "server-forged pin");
+  const swapped = { ...(await row(anna, "anna@remote.example")), publicKey: server.toPublic().armor(), fingerprint: server.getFingerprint() };
+  assert.equal((await checkPin(swapped, pinKey)).state, "broken", "the key swapped behind a pin");
+  const keySwap = { ...(await row(anna, "anna@remote.example")), publicKey: server.toPublic().armor() };
+  assert.equal((await checkPin(keySwap, pinKey)).state, "broken", "another key under the pinned fingerprint");
+  assert.equal((await checkPin(await row(other, "anna@remote.example"), pinKey)).state, "broken", "a key without a user ID for the address");
+  const moved = { ...(await row(anna, "anna@remote.example")), email: "ceo@firma.example" };
+  assert.equal((await checkPin(moved, pinKey)).state, "broken", "a tag moved to another address");
+});
+
+await check("F4: stripping the encryption subkey behind a confirmed pin breaks it", async () => {
+  const { checkPin, pinTag } = await import("../src/crypto/pins.ts");
+  const bob = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "bob@remote.example" }], format: "object" })).publicKey;
+  const pinKey = (await deriveAccount("my own password 1", new Uint8Array(16), v.kdf)).pinKey;
+  const tag = await pinTag(pinKey, "bob@remote.example", bob);
+  const stripped = await openpgp.readKey({ binaryKey: bob.toPacketList().filter(p => !(p instanceof openpgp.PublicSubkeyPacket) && !(p instanceof openpgp.SignaturePacket && p.signatureType === openpgp.enums.signature.subkeyBinding)).write() });
+  assert.equal(stripped.getFingerprint(), bob.getFingerprint(), "same primary key");
+  const st = await checkPin({ email: "bob@remote.example", fingerprint: bob.getFingerprint(), publicKey: stripped.armor(), pinSig: tag }, pinKey);
+  assert.equal(st.state, "broken", "a pin over a stripped key is broken (sending blocked), not confirmed");
+});
+
+await check("F6: a user ID without a self-certification does not count", async () => {
+  const { keyHasAddress } = await import("../src/crypto/pgpmime.ts");
+  const { publicKey } = await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "alice@uplance.test" }], format: "object" });
+  const pl = publicKey.toPacketList();
+  pl.push(openpgp.UserIDPacket.fromObject({ email: "ceo@firma.example" }));
+  const forged = await openpgp.readKey({ binaryKey: pl.write() });
+  assert.equal(forged.getFingerprint(), publicKey.getFingerprint());
+  assert.equal(await keyHasAddress(forged, "ceo@firma.example"), false, "appended unsigned user ID");
+  assert.equal(await keyHasAddress(forged, "alice@uplance.test"), true, "the key's own user ID");
+});
+
+await check("M1: a good signature by a key only the server offered is never green", () => {
+  const s = { encrypted: false, signature: "verified", signerAddress: "ceo@firma.example" };
+  assert.equal(verifiedWhole(s), false, "no trust set");
+  assert.equal(verifiedWhole({ ...s, signerTrust: "unconfirmed" }), false, "first contact");
+  assert.ok(verifiedWhole({ ...s, signerTrust: "confirmed" }) && verifiedWhole({ ...s, signerTrust: "own" }));
 });
 
 // M3: a server that lies about the account in /api/keys/slots must not get
@@ -815,6 +876,7 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
     return json({ error: { code: "bad", message: "x" } }, 400);
   };
   const unlock = await import("../src/crypto/unlock.ts");
+  const { setConfirmer } = await import("../src/crypto/keys.ts");
   const material = (userId, version) => ({ userId, version, salt: v.salt, kdf: v.kdf, slots: [], recovery: [], privateKeys: [], needsSetup: false, nextGeneration: 1 });
   const passwordSent = () => sent.some(r => r.body.includes("hunter2hunter2"));
   const refused = async (what, fn) => {
@@ -854,7 +916,10 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
     fresh();
     unlock.setTabUser({ id: 7, authVersion: 1 });
     slots = material(7, 1);
-    assert.deepEqual(await unlock.credential("hunter2hunter2"), { password: "hunter2hunter2" }, "a session from before v2");
+    await refused("a session from before v2, no way to ask", () => unlock.credential("hunter2hunter2"));
+    setConfirmer(async () => true);
+    assert.deepEqual(await unlock.credential("hunter2hunter2"), { password: "hunter2hunter2" }, "a session from before v2, confirmed");
+    setConfirmer(null);
     fresh();
     unlock.setTabUser({ id: 7, authVersion: 2 });
     await refused("the session says v2", () => unlock.credential("hunter2hunter2"));
@@ -868,23 +933,73 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
     await refused("no signed-in user known", () => unlock.credential("hunter2hunter2"));
   });
 
-  await check("M3: the sign-in switch (password_required) asks first once this browser saw v2", async () => {
+  await check("H1: the sign-in switch (password_required) always asks first, in an empty profile too", async () => {
     fresh();
     loginNeedsPassword = true;
     localStorage.setItem("uplance.v2.any", "1");
     await refused("no way to ask", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
-    globalThis.window = { confirm: () => false };
+    setConfirmer(async () => false);
     await refused("the user said no", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
-    globalThis.window = { confirm: () => true };
+    setConfirmer(async () => true);
     sent.length = 0;
     await unlock.signIn("someone@example.org", "hunter2hunter2");
     assert.ok(passwordSent(), "confirmed: the one-time switch goes on");
-    delete globalThis.window;
+    setConfirmer(null);
     fresh();
-    sent.length = 0;
-    await unlock.signIn("someone@example.org", "hunter2hunter2");
-    assert.ok(passwordSent(), "a browser that never saw v2 switches without asking");
+    await refused("empty profile, no way to ask", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
+    let asked = 0;
+    setConfirmer(async () => { asked++; return false; });
+    await refused("empty profile, the user said no", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
+    assert.equal(asked, 1, "an empty profile asks too");
+    setConfirmer(null);
     loginNeedsPassword = false;
+  });
+}
+
+// Review F5/F6: the lookup answer's fingerprint is the parsed key's own;
+// a missing one still shows "unconfirmed"; a wrong one is refused; "own"
+// only for the user's own addresses. (features/mail/keylookup.ts, network
+// stubbed as above.)
+{
+  const anna = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "anna@remote.example" }], format: "object" })).publicKey;
+  let answer = null;
+  globalThis.fetch = async (url) => {
+    const path = String(url);
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+    if (path.startsWith("/api/keys/lookup")) return json(answer);
+    if (path === "/api/send/identities") return json({ items: [{ email: "me@uplance.test" }] });
+    if (path === "/api/keys/contacts") return json({ items: [] });
+    return json({ error: { code: "bad", message: "x" } }, 400);
+  };
+  const kl = await import("../src/features/mail/keylookup.ts");
+  const base = { found: true, usable: true, source: "wkd", publicKey: anna.armor(), expired: false, revoked: false, pinned: false };
+
+  await check("F5: an answer without a fingerprint still shows the parsed one, unconfirmed", async () => {
+    kl.forgetLookups();
+    answer = base;
+    const r = await kl.lookupKey("anna@remote.example");
+    assert.equal(r.fingerprint, anna.getFingerprint());
+    assert.equal(r.trust, "unconfirmed");
+    assert.ok(r.usable);
+  });
+
+  await check("F5: an answer naming another fingerprint is refused", async () => {
+    kl.forgetLookups();
+    answer = { ...base, fingerprint: "00".repeat(20) };
+    const r = await kl.lookupKey("anna@remote.example");
+    assert.ok(r.refused && !r.usable && !r.publicKey);
+  });
+
+  await check("F6: own trust only for the user's own addresses", async () => {
+    const { setKeyring } = await import("../src/crypto/keys.ts");
+    const mine = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "me@uplance.test" }, { email: "ceo@firma.example" }], format: "object" })).privateKey;
+    setKeyring({ userId: 7, keys: [mine] });
+    try {
+      assert.equal(await kl.keyTrust("me@uplance.test", mine.getFingerprint()), "own");
+      assert.equal(await kl.keyTrust("ceo@firma.example", mine.getFingerprint()), "unconfirmed");
+    } finally {
+      setKeyring(null);
+    }
   });
 }
 

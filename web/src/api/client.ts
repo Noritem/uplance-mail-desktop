@@ -7,8 +7,12 @@
 //   try { ... } catch (e) { if (isApiError(e, "quota_exceeded")) ... }
 //
 // Server conventions (internal/httpapi): same-origin cookie session; JSON in
-// and out; non-GET requests carry the X-CSRF-Token header; failures are
-// {"error":{"code","message","fields"?}}; lists are {items, nextCursor}.
+// and out; non-GET requests carry the X-CSRF-Token header; every request
+// names this page's account slot (./account.ts) and an answer from another
+// slot is refused; failures are {"error":{"code","message","fields"?}};
+// lists are {items, nextCursor}.
+
+import { ACCOUNT_SIGNED_IN_HEADER, accountHeaders, answeredBySlot, parseSlot } from "./account";
 
 /** The body of every failed API response. */
 export type ApiErrorBody = {
@@ -28,14 +32,17 @@ export class ApiError extends Error {
   readonly fields: Record<string, string>;
   /** Seconds to wait before retrying (429), if the server said so. */
   readonly retryAfter?: number;
+  /** On "account_signed_in" (409): the account slot of this browser that already holds the account. */
+  readonly signedInSlot?: number;
 
-  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}, retryAfter?: number) {
+  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}, retryAfter?: number, signedInSlot?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.fields = fields;
     this.retryAfter = retryAfter;
+    this.signedInSlot = signedInSlot;
   }
 }
 
@@ -256,12 +263,30 @@ async function send(method: Method, path: string, body: unknown, opts: RequestOp
     payload = "{}";
   }
   if (method !== "GET" && csrfToken) headers[CSRF_HEADER] = csrfToken;
+  return fetchAs(path, { method, headers, body: payload, signal: opts.signal });
+}
+
+/**
+ * fetch for one of our URLs, as this page's account: the slot header goes
+ * with it, and an answer the server gave as another slot is refused (an
+ * ApiError "account_mismatch"; something in between dropped the header).
+ * For the few requests that cannot use api.* (raw bytes, uploads);
+ * credentials are same-origin.
+ */
+export async function fetchAs(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  for (const [k, v] of Object.entries(accountHeaders())) headers.set(k, v);
+  let res: Response;
   try {
-    return await fetch(path, { method, headers, body: payload, credentials: "same-origin", signal: opts.signal });
+    res = await fetch(path, { ...init, headers, credentials: "same-origin" });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new ApiError(0, "network", "Cannot reach the server. Check your connection and try again.");
   }
+  if (!answeredBySlot(res)) {
+    throw new ApiError(0, "account_mismatch", "The answer came from another account signed in in this browser. Reload the page.");
+  }
+  return res;
 }
 
 async function toError(res: Response): Promise<ApiError> {
@@ -287,7 +312,8 @@ async function toError(res: Response): Promise<ApiError> {
     // Not JSON (a proxy's error page): keep the status text.
   }
   const retry = Number(res.headers.get("Retry-After"));
-  return new ApiError(res.status, code, message, fields, Number.isFinite(retry) && retry > 0 ? retry : undefined);
+  const held = parseSlot(res.headers.get(ACCOUNT_SIGNED_IN_HEADER));
+  return new ApiError(res.status, code, message, fields, Number.isFinite(retry) && retry > 0 ? retry : undefined, held ?? undefined);
 }
 
 /** Fetches a fresh CSRF token for the current session; false if there is no session. */
@@ -303,8 +329,8 @@ async function refreshCsrf(): Promise<boolean> {
 
 async function request<T>(method: Method, path: string, body?: unknown, opts: RequestOptions = {}, retried = false): Promise<T> {
   let res = await send(method, path, body, opts);
-  // Signed out here: the other tabs follow at once.
-  if (method === "POST" && path === "/api/auth/logout") announceSignedOut();
+  // Signed out here: the other tabs follow at once (each checks its own account).
+  if (method === "POST" && (path === "/api/auth/logout" || path === "/api/auth/logout-all")) announceSignedOut();
   if (res.status === 403 && method !== "GET") {
     // The token can be stale or missing (page restored from cache, another tab signed in again).
     const err = await toError(res);

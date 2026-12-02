@@ -31,8 +31,8 @@ import { getLocale, makeErrorText, makeTranslator, useLocale, type Locale, type 
 
 export {
   I18nProvider, LANGUAGE_NAMES, LOCALES, browserLocale, getLocale, readLanguageChoice, resolveLocale, saveLanguageChoice,
-  useLanguageChoice, useLocale,
-  type DateInput, type DateStyle, type Formatters, type LanguageChoice, type Locale, type Messages, type PlainKey, type Plural, type RichVars,
+  useLanguageChoice, useLocale, LocaleScope, useLocalePaths,
+  type DateInput, type LocalePaths, type DateStyle, type Formatters, type LanguageChoice, type Locale, type Messages, type PlainKey, type Plural, type RichVars,
   type Translation, type Translator,
 } from "./core";
 

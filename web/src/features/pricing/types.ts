@@ -1,5 +1,5 @@
 // Mirrors the DTOs of internal/billing (paid plans through Stripe). Amounts
-// are in minor units (1900 = 19,00 €); count limits: -1 = unlimited; quota
+// are in minor units (2500 = 25,00 €); count limits: -1 = unlimited; quota
 // 0 = unlimited.
 
 export type Interval = "month" | "year";
@@ -13,6 +13,10 @@ export type PlanLimits = {
   maxRcpts: number;
   maxDomains: number;
   maxAliases: number;
+  /** Team mailboxes on the account's own domains; they share its storage. */
+  maxMailboxes: number;
+  /** Booking pages (internal/booking); missing on servers before booking pages. */
+  maxBookingPages?: number;
 };
 
 /** One plan of GET /api/billing/plans. id is "free" for the default tier, else the plan key. */
@@ -37,7 +41,12 @@ export type BillingPlans = {
   /** Where payments run (https://pay.uplance.email); "" when buying is off. */
   payOrigin: string;
   plans: Plan[];
+  /** The contact for a custom plan (instance settings sales.*); missing on older servers. */
+  sales?: Sales;
 };
+
+/** "" = no booking page / no address. */
+export type Sales = { bookingUrl: string; email: string };
 
 export type SubscriptionStatus =
   | "active" | "trialing" | "past_due" | "unpaid" | "canceled" | "incomplete" | "incomplete_expired" | "paused";

@@ -4,13 +4,13 @@ import { defineMessages, type Translation } from "@/i18n";
 
 const en = {
   "links.report": "Report illegal content",
-  "links.licenses": "Licences",
+  "links.licenses": "Licences and source code",
   "links.jobs": "Jobs",
 } as const;
 
 const de: Translation<typeof en> = {
   "links.report": "Rechtswidrige Inhalte melden",
-  "links.licenses": "Lizenzen",
+  "links.licenses": "Lizenzen und Quellcode",
   "links.jobs": "Jobs",
 };
 

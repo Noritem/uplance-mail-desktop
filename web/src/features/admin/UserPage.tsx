@@ -19,6 +19,8 @@ import { useT as useBillingT } from "./billing/i18n";
 import { t as liveT, useT } from "./i18n";
 import { ActivityLog } from "./logs/ActivityLog";
 import { SendingSection } from "./pools/SendingSection";
+import { useT as useReferralT } from "./referral/i18n";
+import { UserReferralPanel } from "./referral/UserReferral";
 import { OwnerHandover, RoleSection } from "./RoleSection";
 import { ROLE_LABEL, RoleChip, roleName } from "./roles";
 import type { AdminUser, Tier, UserDetail } from "./types";
@@ -148,6 +150,7 @@ export function UserPage() {
               </Panel>
             </div>
             <UserBillingPanel state={billing} userId={u.id} onChanged={() => void reload()} />
+            <UserReferralPanel userId={u.id} />
             {data.sending && <SendingSection key={`${u.id}:${data.sending.poolLimits.ownSendPerHour}:${data.sending.poolLimits.ownSendPerDay}`} userId={u.id}
               sending={data.sending} limits={data.limits} canEdit={may.sending} canRemove={may.suppressions} onChanged={() => void reload()} />}
             <UserTwoFactor state={tfa} userId={u.id} email={u.email} self={self} encrypted={u.encrypted} canReset={may.resetTwoFactor} />
@@ -201,11 +204,15 @@ function optNum(s: string): number | null {
 function EditDialog({ u, managed, onClose, onDone }: { u: AdminUser; managed: boolean; onClose: () => void; onDone: () => void }) {
   const t = useT();
   const bt = useBillingT();
+  const rt = useReferralT();
   const toast = useToast();
   const { data: tiers } = useLoad(signal => api.get<Page<Tier>>("/api/admin/tiers", { signal }).then(p => p.items), []);
+  // The typed quota is the base: bonus storage (referral program) comes on top.
+  const bonus = u.quotaBonusBytes ?? 0;
+  const baseGB = u.quotaBytes > 0 ? String(+((u.quotaBytes - bonus) / GB).toFixed(2)) : "";
   const [f, setF] = useState({
     displayName: u.displayName, tierId: String(u.tierId), applyTierQuota: false,
-    quotaGB: u.quotaBytes > 0 ? String(+(u.quotaBytes / GB).toFixed(2)) : "",
+    quotaGB: baseGB,
     perHour: u.sendPerHour === null ? "" : String(u.sendPerHour), perDay: u.sendPerDay === null ? "" : String(u.sendPerDay),
   });
   const [error, setError] = useState<string | null>(null);
@@ -218,7 +225,7 @@ function EditDialog({ u, managed, onClose, onDone }: { u: AdminUser; managed: bo
         displayName: f.displayName, sendLimits: { perHour: optNum(f.perHour), perDay: optNum(f.perDay) },
       };
       if (Number(f.tierId) !== u.tierId) { body.tierId = Number(f.tierId); body.applyTierQuota = f.applyTierQuota; }
-      if (!(Number(f.tierId) !== u.tierId && f.applyTierQuota)) body.quotaBytes = f.quotaGB ? Math.round(Number(f.quotaGB) * GB) : 0;
+      if (!(Number(f.tierId) !== u.tierId && f.applyTierQuota) && f.quotaGB !== baseGB) body.quotaBytes = f.quotaGB ? Math.round(Number(f.quotaGB) * GB) : 0;
       await api.patch(`/api/admin/users/${u.id}`, body);
       toast(t("toast.saved"));
       onDone();
@@ -237,7 +244,7 @@ function EditDialog({ u, managed, onClose, onDone }: { u: AdminUser; managed: bo
             <Select value={f.tierId} onChange={e => setF({ ...f, tierId: e.target.value })}
               options={(tiers ?? [{ id: u.tierId, name: u.tierName } as Tier]).map(x => ({ value: String(x.id), label: x.name }))} />
           </Field>
-          <Field label={t("field.quotaGB")} hint={t("user.quotaHint")}>
+          <Field label={t("field.quotaGB")} hint={bonus > 0 ? `${t("user.quotaHint")} ${rt("user.quotaBonus", { bonus: formatBytes(bonus) })}` : t("user.quotaHint")}>
             <Input type="number" min="0.1" step="0.1" value={f.quotaGB} disabled={Number(f.tierId) !== u.tierId && f.applyTierQuota}
               onChange={e => setF({ ...f, quotaGB: e.target.value })} />
           </Field>

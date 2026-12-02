@@ -4,7 +4,7 @@ import { api } from "@/api";
 import { AuthLayout } from "@/components/shell";
 import { Alert, Spinner } from "@/components/ui";
 import { useLocale } from "@/i18n";
-import { BRAND } from "@/lib/brand";
+import { BRAND, SOURCE_URL } from "@/lib/brand";
 import { LEGAL_NAV } from "@/features/legal/LegalLayout";
 import { LegalLinks } from "@/features/legal/LegalLinks";
 import { useT } from "./i18n";
@@ -65,6 +65,12 @@ export function LicensesPage() {
         <div className="legal-text">
           <p>{t("licenses.intro")}</p>
           <p>{t("licenses.introDetail")}</p>
+
+          <section className="lic-group">
+            <h2>{t("licenses.source")}</h2>
+            <p>{t("licenses.sourceNote", { brand: BRAND })}</p>
+            <p><a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">{t("licenses.sourceLink")}</a></p>
+          </section>
 
           <Group title={t("licenses.web")} note={t("licenses.webNote")} list={web === "error" && go === "error" ? "error" : webApp} wasm />
           {web === "error" && go !== "error" && (

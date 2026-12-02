@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "react-router";
-import { api, useUser, type Page } from "@/api";
+import { api, useUser, withAccount, type Page } from "@/api";
 import { AppPage } from "@/app/AppPage";
 import {
   Alert, ButtonLink, Chip, EmptyState, Facts, PageTitle, Panel, PanelHead, Panels, Row, Rows, Spinner, Status,
 } from "@/components/ui";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import type { Domain, DomainRole, Limits } from "./types";
 import { t, useT } from "./i18n";
 import { ofLimit, statusTone, useLoad } from "./util";
@@ -61,6 +62,7 @@ export function DomainsPage() {
       <Panels className="dm-panels">
         {error && <Alert tone="error">{error}</Alert>}
         {full && <Alert tone="info">{t("list.full", { count: limits.maxDomains })}</Alert>}
+        {full && <NeedMore />}
         <Panel>
           <PanelHead title={t("list.yours")} icon="globe" aside={administers ? t("list.ownedAndAdministered") : undefined} />
           {loading && !data ? <div className="btn-row"><Spinner /><span className="muted">{t("word.loading")}</span></div>
@@ -88,7 +90,7 @@ export function DomainsPage() {
         </Panel>
         {limits && (
           <Panel>
-            <PanelHead title={t("apps.title")} icon="phone" aside={<a className="label-link" href="/api/domains/mobileconfig" download>{t("apps.appleProfile")}</a>} />
+            <PanelHead title={t("apps.title")} icon="phone" aside={<a className="label-link" href={withAccount("/api/domains/mobileconfig")} download>{t("apps.appleProfile")}</a>} />
             <p className="muted">{t("apps.text")}</p>
             <Facts items={[
               { label: "IMAP", value: `${limits.clientHost}:993 (SSL)`, mono: true },

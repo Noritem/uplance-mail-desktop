@@ -6,10 +6,10 @@
 import { armor, enums } from "openpgp";
 import PostalMime, { type Address as PmAddress, type Email } from "postal-mime";
 import { buildMimeBytes, newMessageId, type MimeAttachment } from "@/crypto/mime";
-import { isApiError } from "@/api";
+import { fetchAs, isApiError } from "@/api";
 import { decryptBytes, encryptMeta, encryptToSelf, isLocked, toBase64, unlockedKeys } from "@/crypto/pgp";
 import { openInlinePgp, OpenRefusedError, openSecureMime, type OpenOptions, type OpenRefusal, type Security } from "@/crypto/pgpmime";
-import { signerKeys } from "./keylookup";
+import { keyTrust, signerKeys } from "./keylookup";
 import { roughText, SANITIZE_BUDGET_MS, sanitizeMailHtml, SanitizeTimeout } from "@/crypto/sanitize";
 import { fetchStored, mailApi } from "./api";
 import { rememberMeta } from "./sealed";
@@ -133,6 +133,12 @@ export async function parsePlain(base: Message, raw: Uint8Array): Promise<Messag
       security = inline.security;
     }
   }
+  if (security?.signature === "verified" && security.signer) {
+    // Green only for a key this browser vouches for (pre-audit M1): the
+    // user's own, or a pin the user signed; else first contact.
+    const who = security.signerAddress ?? email.from?.address ?? "";
+    security = { ...security, signerTrust: await keyTrust(who, security.signer).catch(() => "unconfirmed" as const) };
+  }
   const cid = new Map<string, string>();
   const html = email.html ?? "";
   const lowerHtml = html.toLowerCase();
@@ -183,7 +189,25 @@ export async function parsePlain(base: Message, raw: Uint8Array): Promise<Messag
     },
   };
   if (base.sealed) rememberMeta(base, { subject, preview: d.preview });
-  return renderPlain(d);
+  return renderPlain(base.keywords?.includes(SECURE_REPLY_KEYWORD) ? secureReplyView(d, base) : d);
+}
+
+/** internal/securemsg ReplyKeyword: set by the server on replies through a password link. */
+export const SECURE_REPLY_KEYWORD = "$UplanceSecureReply";
+
+/**
+ * A reply through a password link (/s/): the replier wrote the whole
+ * message, headers included, so its From and Reply-To prove nothing (no
+ * DMARC ever checked them). The sender shown is the link's recipient the
+ * server recorded; a different From inside is named as not verified, and its
+ * Reply-To is dropped so an answer goes to that recipient.
+ */
+function secureReplyView(d: MessageDetail, base: Message): MessageDetail {
+  const via = base.from[0]?.email ?? "";
+  const inner = d.from[0];
+  const differs = !!inner && inner.email.trim().toLowerCase() !== via.trim().toLowerCase();
+  const claimed = differs ? (inner.name ? `${inner.name} <${inner.email}>` : inner.email) : undefined;
+  return { ...d, from: base.from, replyTo: [], client: d.client && { ...d.client, secureReply: { via, claimed } } };
 }
 
 /**
@@ -300,7 +324,7 @@ export async function loadRemoteImages(urls: string[], signal?: AbortSignal): Pr
 async function fetchImage(link: string, signal?: AbortSignal): Promise<Blob | null> {
   for (let attempt = 0; ; attempt++) {
     await paced(signal);
-    const res = await fetch(link, { credentials: "same-origin", referrerPolicy: "no-referrer", signal });
+    const res = await fetchAs(link, { referrerPolicy: "no-referrer", signal });
     if ((res.status === 429 || res.status === 503) && attempt < IMAGE_RETRIES) {
       await res.body?.cancel();
       pacer.tokens = 0;

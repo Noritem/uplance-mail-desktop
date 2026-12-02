@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type KeyboardEvent, type Ref } from "react";
-import { api, errorMessage, isApiError, useSession } from "@/api";
+import { api, errorMessage, fetchAs, isApiError, useSession } from "@/api";
 import { onSignOut } from "@/api/client";
+import { SendFromAccount } from "@/app/AccountMenu";
 import { reopenEvents } from "@/api/events";
 import { useConfirm, useToast } from "@/components/providers";
 import { Alert, Button, Icon } from "@/components/ui";
 import { getKeyring, requestUnlock } from "@/crypto/keys";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import { trustedQuoteHtml } from "@/crypto/sanitize";
 import { dom } from "@/lib/tt";
 import { mailApi, partUrl, UPLOAD_FAILED, uploadFile } from "./api";
@@ -46,6 +48,12 @@ export type ComposeInit = {
    * alias is answered from it.
    */
   fromHints?: FromHints;
+  /**
+   * The link this message was opened from (mailto:, ?compose=1&to=…): with
+   * several accounts signed in, the account to send from can be chosen,
+   * which opens the same link in that account (app/AccountMenu.tsx).
+   */
+  link?: string;
 };
 
 export type ComposeOutcome = "sent" | "saved" | "discarded" | "closed";
@@ -122,6 +130,8 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   const releaseSignOut = useRef<((signedInAgain?: boolean) => void) | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The sending limit stopped this message: a line about larger or custom plans under the error.
+  const [sendLimit, setSendLimit] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [minimized, setMinimized] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -232,6 +242,11 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     // recipientKey stands for the recipients
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recipientKey]);
+
+  // After the user confirmed a key (ComposeSecurity): its state again.
+  const relookup = (k: string) => {
+    lookupKey(k).then(r => setKeyStates(m => new Map(m).set(k, r)), () => setKeyStates(m => new Map(m).set(k, "error")));
+  };
 
   const removeMissing = () => {
     const keep = (list: Address[]) => list.filter(a => hasKey(keyStates.get(a.email.toLowerCase())));
@@ -547,6 +562,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   /** The checks before any send; null (with the problem shown) when it cannot go. */
   const precheck = () => {
     setError(null);
+    setSendLimit(false);
     setFields({});
     const all = [...to, ...cc, ...bcc];
     if (all.length === 0) { setFields({ to: t("error.no_recipients") }); return null; }
@@ -740,6 +756,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
       if (sentEncrypted.current) setError(te("e2e.partialSent", { error: cancelled ? t("compose.sendAttachmentGone") : errorMessage(e) }));
       else if (cancelled) setError(t("compose.sendAttachmentGone"));
       else setError(errorMessage(e)); // send_limit: the message says when to try again (common.ts)
+      setSendLimit(isApiError(e, "send_limit"));
       setSending(false);
     }
   };
@@ -924,6 +941,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
       {/* Hidden, not unmounted, while minimized: the editor keeps its content. */}
       <div style={{ display: minimized ? "none" : "contents" }}>
           <div className="mc-compose-fields">
+            {init.link && <SendFromAccount href={init.link} />}
             {(fromOptions.length > 1 || (!from && lost)) && (
               <div className={"mc-cline" + (fields.from || (!from && lost) ? " is-invalid" : "")}>
                 <label htmlFor="mc-from">{t("compose.from")}</label>
@@ -965,7 +983,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
               </div>
             </div>
           )}
-          <ComposeSecurity recipients={recipients} states={keyStates} alias={!!identity?.hidden} revealsAlias={revealsAlias(identities, init.fromHints, from)} lostAlias={lost} noFrom={!from} choice={choice} onChoice={setChoice} onRemoveMissing={removeMissing} form={secure} onForm={setSecure} />
+          <ComposeSecurity recipients={recipients} states={keyStates} alias={!!identity?.hidden} revealsAlias={revealsAlias(identities, init.fromHints, from)} lostAlias={lost} noFrom={!from} choice={choice} onChoice={setChoice} onRemoveMissing={removeMissing} form={secure} onForm={setSecure} onKeyConfirmed={relookup} />
           <div className="mc-tools" role="toolbar" aria-label={t("compose.formatting")}>
             {!plain && (
               <>
@@ -1016,6 +1034,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
             {(error || fieldErrors.length > 0) && (
               <Alert tone="error">
                 {error}
+                {sendLimit && <NeedMore />}
                 {fieldErrors.map(([k, v]) => <span key={k} style={{ display: "block" }}>{FIELD_LABEL[k] ? t(FIELD_LABEL[k]) : k}: {v}</span>)}
               </Alert>
             )}
@@ -1050,7 +1069,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
  */
 async function fetchPart(messageId: number, partId: string, name: string, size: number): Promise<Blob | null> {
   try {
-    const res = await fetch(partUrl(messageId, partId), { credentials: "same-origin" });
+    const res = await fetchAs(partUrl(messageId, partId));
     if (res.ok) return await res.blob();
     if (res.status !== 423) return null;
     return await partFromStored(messageId, name, size);
